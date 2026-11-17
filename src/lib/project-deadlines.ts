@@ -1,3 +1,4 @@
+import type { ChecklistItem } from "@/lib/checklist-items";
 import { createClient } from "@/lib/supabase/client";
 import type { Schedule, StickyColor } from "@/lib/types";
 import { isTodo } from "@/lib/week-blocks";
@@ -17,6 +18,8 @@ export interface ProjectDeadline {
   assignee: string | null;
   done: boolean;
   color: StickyColor;
+  /** "check" = a dated item of the project checklist tab; absent = a project schedule. */
+  source?: "check";
 }
 
 export const DEADLINE_STYLE = {
@@ -190,4 +193,56 @@ export function daysUntil(due: string, today: string): number {
 
 export function dDayLabel(days: number): string {
   return days === 0 ? "D-day" : days > 0 ? `D-${days}` : `D+${-days}`;
+}
+
+type ProjectLabel = { id: string; name: string; code?: string | null };
+
+/**
+ * Dated checklist items as calendar deadlines, so they share the project colour, legend, filter and
+ * month list. Undated items and items of projects not passed (other teams, trashed) are dropped.
+ */
+export function checklistToDeadlines(items: readonly ChecklistItem[], projects: readonly ProjectLabel[]): ProjectDeadline[] {
+  const byId = new Map(projects.map((project) => [project.id, project]));
+  return items.flatMap((item) => {
+    const project = byId.get(item.project_id);
+    if (!item.due_date || !project) return [];
+    return [{
+      id: `check:${item.id}`,
+      project_id: item.project_id,
+      project_name: project.name,
+      project_code: project.code ?? null,
+      title: `${item.done ? "☑" : "☐"} ${item.content}`,
+      due_date: item.due_date,
+      assignee: null,
+      done: item.done,
+      color: "yellow" as StickyColor,
+      source: "check" as const,
+    }];
+  });
+}
+
+/** Schedules and checklist deadlines as one list in date order (a new array). */
+export function mergeDeadlines(schedules: readonly ProjectDeadline[], checks: readonly ProjectDeadline[]): ProjectDeadline[] {
+  return [...schedules, ...checks].sort((a, b) => a.due_date.localeCompare(b.due_date));
+}
+
+/** Open undated checklist items per known project, in the order projects were passed. */
+export function undatedOpenCounts(
+  items: readonly ChecklistItem[],
+  projects: readonly ProjectLabel[],
+): { project_id: string; project_name: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const item of items) {
+    if (!item.due_date && !item.done) counts.set(item.project_id, (counts.get(item.project_id) ?? 0) + 1);
+  }
+  return projects
+    .filter((project) => counts.has(project.id))
+    .map((project) => ({ project_id: project.id, project_name: project.name, count: counts.get(project.id)! }));
+}
+
+/** Where a calendar deadline leads: the checklist tab for checklist items, else the project's schedule. */
+export function deadlineHref(deadline: ProjectDeadline): string {
+  return deadline.source === "check"
+    ? `/?tab=tasks&project=${deadline.project_id}`
+    : `/projects/${deadline.project_id}?view=schedule`;
 }

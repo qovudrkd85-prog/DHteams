@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import { ChevronDown } from "lucide-react";
 
@@ -34,16 +35,37 @@ function useWide(): boolean {
   return useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE_QUERY).matches, () => false);
 }
 
+interface UndatedCount {
+  project_id: string;
+  project_name: string;
+  count: number;
+}
+
+/** "날짜 없는 할 일 n건": opens that project in the checklist tab. */
+function UndatedLine({ entry }: { entry: UndatedCount }) {
+  return (
+    <Link
+      href={`/?tab=tasks&project=${entry.project_id}`}
+      data-undated-checklist={entry.project_id}
+      className="mt-1 flex w-full items-center rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-slate-50"
+    >
+      날짜 없는 할 일 {entry.count}건
+    </Link>
+  );
+}
+
 interface MonthDeadlineListProps {
   /** The visible deadlines of the shown month (already limited to this team and the active filters). */
   deadlines: readonly ProjectDeadline[];
+  /** Open undated checklist items per project; shown as one count line at the end of that project's group. */
+  undated?: readonly UndatedCount[];
   toneMap: ReadonlyMap<string, ProjectTone>;
   today: string;
   onSelectDay: (day: string) => void;
 }
 
 /** This month's project schedules, one group per project, so the team sees every project's dates at once. */
-export function MonthDeadlineList({ deadlines, toneMap, today, onSelectDay }: MonthDeadlineListProps) {
+export function MonthDeadlineList({ deadlines, undated = [], toneMap, today, onSelectDay }: MonthDeadlineListProps) {
   const wide = useWide();
   const [userOpen, setUserOpen] = useState<boolean | null>(null);
   const open = userOpen ?? wide;
@@ -52,6 +74,9 @@ export function MonthDeadlineList({ deadlines, toneMap, today, onSelectDay }: Mo
   const weekOnly = open && range === "week";
   const shown = weekOnly ? deadlinesInWeek(deadlines, today) : deadlines;
   const groups = groupDeadlinesByProject(shown);
+  const undatedById = new Map(undated.map((entry) => [entry.project_id, entry]));
+  // Projects with only undated items still get a small group, after the dated ones.
+  const undatedOnly = undated.filter((entry) => !groups.some((group) => group.project_id === entry.project_id));
   return (
     <section className="border-t border-slate-200 px-5 py-4 sm:px-6" data-testid="month-deadline-list" aria-label="이달 과업 일정">
       <div className="flex items-center gap-2">
@@ -92,7 +117,7 @@ export function MonthDeadlineList({ deadlines, toneMap, today, onSelectDay }: Mo
         )}
       </div>
       {open && (
-        groups.length === 0 ? (
+        groups.length === 0 && undatedOnly.length === 0 ? (
           <p className="mt-3 text-xs text-slate-500">
             {weekOnly ? "이번 주에 보이는 과업 일정이 없어요." : "이달에 보이는 과업 일정이 없어요."}
           </p>
@@ -147,9 +172,19 @@ export function MonthDeadlineList({ deadlines, toneMap, today, onSelectDay }: Mo
                       );
                     })}
                   </ul>
+                  {undatedById.has(group.project_id) && <UndatedLine entry={undatedById.get(group.project_id)!} />}
                 </li>
               );
             })}
+            {undatedOnly.map((entry) => (
+              <li key={entry.project_id} data-group={entry.project_id} className="min-w-0 rounded-xl border border-slate-100 p-3">
+                <p className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-slate-700">
+                  <span className={cn("size-2 shrink-0 rotate-45", toneFor(toneMap, entry.project_id).dot)} aria-hidden="true" />
+                  <span className="truncate">{entry.project_name}</span>
+                </p>
+                <UndatedLine entry={entry} />
+              </li>
+            ))}
           </ul>
         )
       )}

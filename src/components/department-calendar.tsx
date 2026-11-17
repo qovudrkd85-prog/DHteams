@@ -43,9 +43,12 @@ import {
 } from "@/lib/department-events";
 import {
   DEADLINE_STYLE,
+  checklistToDeadlines,
   deadlineMatchesCreator,
   listProjectDeadlines,
+  mergeDeadlines,
   projectToneMap,
+  undatedOpenCounts,
   toneFor,
   type ProjectDeadline,
 } from "@/lib/project-deadlines";
@@ -53,6 +56,7 @@ import { DeadlineChip, DeadlineRow } from "@/components/team/deadline-items";
 import { CalendarLegend } from "@/components/team/calendar-legend";
 import { MonthDeadlineList } from "@/components/team/month-deadline-list";
 import type { Project } from "@/lib/types";
+import { listCalendarChecklistItems, type ChecklistItem } from "@/lib/checklist-items";
 
 const categories = Object.entries(EVENT_CATEGORIES) as [
   EventCategory,
@@ -148,6 +152,8 @@ export function DepartmentCalendar({
   // Project deadlines are shown read-only next to team events; null = the last load failed.
   const [deadlines, setDeadlines] = useState<ProjectDeadline[] | null>([]);
   const [deadlineError, setDeadlineError] = useState<string | null>(null);
+  // Checklist items of the shown range (dated) plus open undated ones; quietly empty when unavailable.
+  const [checkItems, setCheckItems] = useState<ChecklistItem[]>([]);
   const [filter, setFilter] = useState<EventCategory | "all" | "deadline">("all");
   const [projectFilter, setProjectFilter] = useState("all");
   const [seenFocus, setSeenFocus] = useState<string | null>(null);
@@ -206,7 +212,7 @@ export function DepartmentCalendar({
     try {
       // A deadline failure must not hide the team events, so it is caught on its own.
       let dueError: string | null = null;
-      const [rows, due] = await Promise.all([
+      const [rows, due, checks] = await Promise.all([
         listDepartmentEvents(first, last),
         fixedScope
           ? Promise.resolve([])
@@ -214,10 +220,13 @@ export function DepartmentCalendar({
               dueError = message(err);
               return null;
             }),
+        // A checklist failure (or the table not applied yet) never blocks the calendar.
+        fixedScope ? Promise.resolve([]) : listCalendarChecklistItems(first, last).catch(() => []),
       ]);
       if (version !== requestVersion.current) return;
       setEvents(rows);
       setDeadlines(due);
+      setCheckItems(checks);
       setDeadlineError(dueError);
       setLoadedRange(`${first}/${last}`);
       setError(null);
@@ -267,8 +276,8 @@ export function DepartmentCalendar({
   const toneMap = useMemo(() => projectToneMap(projects.map((p) => p.id)), [projects]);
   const teamDeadlines = useMemo(() => {
     const ids = new Set(projects.map((p) => p.id));
-    return (deadlines ?? []).filter((d) => ids.has(d.project_id));
-  }, [deadlines, projects]);
+    return mergeDeadlines(deadlines ?? [], checklistToDeadlines(checkItems, projects)).filter((d) => ids.has(d.project_id));
+  }, [deadlines, checkItems, projects]);
   const visible = currentEvents.filter(
     (e) =>
       (filter === "all" || e.category === filter) &&
@@ -286,6 +295,12 @@ export function DepartmentCalendar({
           (filter !== "deadline" || projectFilter === "all" || d.project_id === projectFilter) &&
           deadlineMatchesCreator(d, activeCreatorFilter, currentMember?.name, creators.get(activeCreatorFilter)),
         )
+      : [];
+  // Undated checklist items: one count line per project under the calendar, same layer rules as deadlines.
+  const visibleUndated =
+    loadedRange === range && (filter === "all" || filter === "deadline") && scopeFilter !== "private" &&
+    (activeCreatorFilter === "all" || activeCreatorFilter === "unassigned")
+      ? undatedOpenCounts(checkItems, projects).filter((u) => filter !== "deadline" || projectFilter === "all" || u.project_id === projectFilter)
       : [];
   const dayEvents = visible.filter((e) => occursOn(e, selected));
   const dayDeadlines = visibleDeadlines.filter((d) => d.due_date === selected);
@@ -811,6 +826,7 @@ export function DepartmentCalendar({
       {!fixedScope && (
         <MonthDeadlineList
           deadlines={visibleDeadlines.filter((d) => d.due_date.slice(0, 7) === monthKey)}
+          undated={visibleUndated}
           toneMap={toneMap}
           today={today}
           onSelectDay={setSelected}

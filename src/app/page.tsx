@@ -14,6 +14,7 @@ import { TeamPanel } from "@/components/team/panel";
 import { Garage, HealingCard } from "@/components/team/garage";
 import { HealingPlace } from "@/components/team/healing/healing-place";
 import { TeamRoomMini } from "@/components/team/team-room";
+import { ChecklistTab } from "@/components/team/checklist-tab";
 import { ProjectFocusListener, useFocusTarget } from "@/components/team/project-deadline-filter";
 import { TrashDialog } from "@/components/trash-dialog";
 import { Button } from "@/components/ui/button";
@@ -59,6 +60,10 @@ export default function HomePage() {
   );
   // Project the team calendar was asked to open on (from a project's "팀 달력에서 보기").
   const [focusProject, setFocusProject] = useState<string | null>(null);
+  // Project the checklist tab was asked to expand (from a checklist chip on the team calendar).
+  const [checklistFocus, setChecklistFocus] = useState<{ project: string; seq: number } | null>(null);
+  // Edit hook for member roles; the role feature later sets this from the member's team role.
+  const canEdit = true;
   const focus = useFocusTarget(focusProject, projects, loading);
   const [healing, setHealing] = useState(false);
   // Set when healing just ended, so the card takes focus back.
@@ -121,9 +126,14 @@ export default function HomePage() {
   }, [router, reload]);
 
   const takeFocus = useCallback(
-    (projectId: string) => {
-      setFocusProject(projectId);
-      setFocusView("team");
+    (projectId: string, tab: string | null) => {
+      if (tab === "tasks") {
+        setChecklistFocus((prev) => ({ project: projectId, seq: (prev?.seq ?? 0) + 1 }));
+        setFocusView("tasks");
+      } else {
+        setFocusProject(projectId);
+        setFocusView("team");
+      }
       // Drop the one-shot param so a reload does not pull the hub back to the team room.
       router.replace("/", { scroll: false });
     },
@@ -253,6 +263,9 @@ export default function HomePage() {
                 focusDate={focus.date}
               />
             </section>
+            {view === "tasks" && (
+              <ChecklistTab projects={projects} projectsLoading={loading} canEdit={canEdit} focus={checklistFocus} />
+            )}
             {view === "garage" && (
               <Garage workspace={workspace} />
             )}

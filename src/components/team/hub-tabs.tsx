@@ -1,13 +1,14 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
-import { Home, Wrench } from "lucide-react";
+import { Home, ListChecks, Wrench } from "lucide-react";
 
 import { loadHubView, saveHubView, type HubView } from "@/lib/team/rooms";
 import { cn } from "@/lib/utils";
 
 const TABS: readonly { id: HubView; label: string; hint: string; icon: typeof Home }[] = [
   { id: "team", label: "우리 팀 방", hint: "팀 달력 · 지금 접속한 팀원", icon: Home },
+  { id: "tasks", label: "과업 할 일", hint: "과업별 체크리스트", icon: ListChecks },
   { id: "garage", label: "내 정비실", hint: "내 일정 · 상태 · 힐링 타임", icon: Wrench },
 ];
 
@@ -47,7 +48,7 @@ export function HubTabs({ view, onChange }: HubTabsProps) {
           )}
         >
           <tab.icon className="size-4" />
-          <span><span className="block text-sm font-semibold">{tab.label}</span><span className={cn("block text-[10px]", view === tab.id ? "text-teal-100" : "text-slate-400")}>{tab.hint}</span></span>
+          <span><span className="block text-sm font-semibold">{tab.label}</span><span className={cn("hidden text-[10px] sm:block", view === tab.id ? "text-teal-100" : "text-slate-400")}>{tab.hint}</span></span>
         </button>
       ))}
     </div>

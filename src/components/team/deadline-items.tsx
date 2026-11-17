@@ -4,20 +4,25 @@ import Link from "next/link";
 import { ChevronRight, Flag } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { DEADLINE_STYLE, projectTone, type ProjectDeadline, type ProjectTone } from "@/lib/project-deadlines";
+import { DEADLINE_STYLE, deadlineHref, projectTone, type ProjectDeadline, type ProjectTone } from "@/lib/project-deadlines";
 
 /** Hover/tooltip text, also what the browser tests select on. */
 export function deadlineTitle(deadline: ProjectDeadline): string {
-  return `${DEADLINE_STYLE.label} · ${deadline.project_name} · ${deadline.title}`;
+  return `${deadlineLabel(deadline)} · ${deadline.project_name} · ${deadline.title}`;
+}
+
+function deadlineLabel(deadline: ProjectDeadline): string {
+  return deadline.source === "check" ? "과업 할 일" : DEADLINE_STYLE.label;
 }
 
 /** One line inside a month cell. */
 export function DeadlineChip({ deadline, tone }: { deadline: ProjectDeadline; tone?: ProjectTone }) {
   return (
     <Link
-      href={`/projects/${deadline.project_id}?view=schedule`}
+      href={deadlineHref(deadline)}
       title={deadlineTitle(deadline)}
       data-deadline={deadline.done ? "done" : "open"}
+      data-source={deadline.source}
       data-layer="project"
       className={cn(
         "block w-full truncate rounded border-l-4 px-1.5 py-1 text-left text-[11px]",
@@ -38,13 +43,14 @@ export function DeadlineChip({ deadline, tone }: { deadline: ProjectDeadline; to
 export function DeadlineRow({ deadline, tone }: { deadline: ProjectDeadline; tone?: ProjectTone }) {
   return (
     <Link
-      href={`/projects/${deadline.project_id}?view=schedule`}
+      href={deadlineHref(deadline)}
       title={deadlineTitle(deadline)}
       data-deadline={deadline.done ? "done" : "open"}
+      data-source={deadline.source}
       className="flex w-full items-start gap-3 rounded-xl border border-amber-100 bg-amber-50/40 p-3 text-left transition-colors hover:bg-amber-50"
     >
       <span className={cn("mt-0.5 shrink-0 rounded-md border px-2 py-1 text-[11px]", (tone ?? projectTone(deadline.project_id)).chip)}>
-        {DEADLINE_STYLE.label}
+        {deadlineLabel(deadline)}
       </span>
       <div className="min-w-0 flex-1">
         <p className={cn("break-words text-sm font-medium text-slate-800", deadline.done && "text-slate-400 line-through")}>

@@ -24,6 +24,11 @@ r.saveHubView("garage");
 assert.equal(r.loadHubView(), "garage");
 storage.set("teams-hub-view", "outdoor");
 assert.equal(r.loadHubView(), "team");
+// Checklist tab: saved "tasks" reads back as tasks; unknown values still fall back to team.
+r.saveHubView("tasks");
+assert.equal(r.loadHubView(), "tasks");
+storage.set("teams-hub-view", "Tasks");
+assert.equal(r.loadHubView(), "team");
 const blocked = { exports: {}, module: { exports: {} }, crypto: sandbox.crypto, window: { localStorage: { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); } } } };
 blocked.exports = blocked.module.exports;
 vm.runInNewContext(outputText, blocked);

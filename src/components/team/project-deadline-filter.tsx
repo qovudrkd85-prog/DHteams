@@ -8,14 +8,17 @@ import { listProjectDeadlines } from "@/lib/project-deadlines";
 import type { Project } from "@/lib/types";
 
 /**
- * `/?project=<id>` (from a project's calendar) asks the team calendar to open on that project.
- * Render inside <Suspense>; the parent clears the param once it has taken the id.
+ * `/?project=<id>` (from a project's calendar) asks the team calendar to open on that project;
+ * `/?tab=tasks&project=<id>` (from a checklist chip on the calendar) opens that project's checklist.
+ * Render inside <Suspense>; the parent clears the params once it has taken the id.
  */
-export function ProjectFocusListener({ onFocus }: { onFocus: (projectId: string) => void }) {
-  const projectId = useSearchParams().get("project");
+export function ProjectFocusListener({ onFocus }: { onFocus: (projectId: string, tab: string | null) => void }) {
+  const params = useSearchParams();
+  const projectId = params.get("project");
+  const tab = params.get("tab");
   useEffect(() => {
-    if (projectId) onFocus(projectId);
-  }, [projectId, onFocus]);
+    if (projectId) onFocus(projectId, tab);
+  }, [projectId, tab, onFocus]);
   return null;
 }
 

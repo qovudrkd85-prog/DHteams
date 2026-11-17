@@ -1,6 +1,6 @@
 import type { OfficeDraft, OfficeItem, OfficeLayout } from "./workspace";
 
-export type HubView = "team" | "garage";
+export type HubView = "team" | "tasks" | "garage";
 
 const HUB_VIEW_KEY = "teams-hub-view";
 const DESK_GAP = 150;
@@ -13,7 +13,7 @@ export function loadHubView(): HubView {
   try {
     const stored = window.localStorage.getItem(HUB_VIEW_KEY);
     if (stored === null) return memoryView;
-    return stored === "garage" ? "garage" : "team";
+    return stored === "garage" || stored === "tasks" ? stored : "team";
   } catch {
     return memoryView;
   }
