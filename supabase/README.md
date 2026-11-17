@@ -74,6 +74,8 @@ SQL Editor에서 각 단계의 성공을 확인한 후 다음 단계를 실행�
 | `rollback-schedule-blocks.sql` | 위 파일 되돌리기(블록 줄 휴지통으로, 칼럼 삭제, 승인 필요) — 되돌릴 때만 |
 | `schema-project-checklist.sql` | 과업 할 일(체크리스트). `schema-teams.sql` 뒤 적용, 아래 팀원 권한보다 **먼저** |
 | `rollback-project-checklist.sql` | 위 파일 되돌리기(승인 필요) — 되돌릴 때만 |
+| `schema-member-roles.sql` | 팀원 권한(팀장·쓰기·읽기). `schema-team-memberships.sql` → `schema-project-checklist.sql` **다음** 적용(순서가 바뀌어도 읽기 권한자는 체크리스트 편집 불가) |
+| `rollback-member-roles.sql` | 위 파일 되돌리기(읽기 → 쓰기, 승인 필요). `rollback-team-memberships.sql` 보다 먼저 |
 
 이전 단독 업데이트 파일은 기존 설치 이력을 확인할 수 있도록 보존합니다. `schema-update-all.sql`은 위의 기본 부가기능 묶음이며 새 사무실 SQL까지 포함하는 파일은 아닙니다.
 

@@ -1,3 +1,4 @@
+import type { MemberRole } from "@/lib/account/member-roles";
 import type { TeamMember } from "@/lib/team/workspace";
 
 export interface TeamSpace {
@@ -6,6 +7,10 @@ export interface TeamSpace {
   invite_code: string;
   is_owner: boolean;
   can_rotate_code: boolean;
+  /** My permission in this team. Legacy DB without roles: owner/member. */
+  role: MemberRole;
+  /** Team data writes allowed (owner/member). Viewers only read. */
+  can_write: boolean;
 }
 
 /** A team I belong to, for the team switcher. Never carries the invite code. */

@@ -76,14 +76,14 @@ async function fakeSupabase() {
         role: state.memberships.some((row) => row.team_id === teamId) ? "member" : "owner",
       });
       const pick = (row, columns) => (columns.includes("*") ? row : Object.fromEntries(columns.map((column) => [column, row[column]])));
-      if (url.pathname.startsWith("/rest/v1/rpc/") && ["create_team", "join_team", "leave_team", "regenerate_team_code", "switch_team"].includes(url.pathname.slice(13))) {
+      if (url.pathname.startsWith("/rest/v1/rpc/") && ["create_team", "join_team", "leave_team", "regenerate_team_code", "switch_team", "set_member_role", "remove_team_member"].includes(url.pathname.slice(13))) {
         if (!account) return send(401, { message: "Missing authenticated user token" });
         if (state.teamRpcError) return send(400, state.teamRpcError);
         const rpcName = url.pathname.slice(13);
         const memberId = account.member.id;
         // check_screen_team(): leave / rotation from a screen showing another team is refused.
         const screenTeam = request.headers["x-teams-team"];
-        if (["leave_team", "regenerate_team_code"].includes(rpcName) && screenTeam && screenTeam !== account.member.team_id) {
+        if (["leave_team", "regenerate_team_code", "set_member_role", "remove_team_member"].includes(rpcName) && screenTeam && screenTeam !== account.member.team_id) {
           return send(403, { code: "42501", message: "다른 기기에서 팀을 바꿨습니다. 새로고침한 뒤 다시 시도해 주세요." });
         }
         if (rpcName === "create_team") {
@@ -105,6 +105,25 @@ async function fakeSupabase() {
           if (!membershipsOf(memberId).some((row) => row.team_id === body.p_team)) return send(403, { code: "42501", message: "소속된 팀으로만 바꿀 수 있습니다." });
           account.member.team_id = body.p_team;
           return send(200, state.teams.get(body.p_team));
+        }
+        // Member roles (schema-member-roles.sql): owners of the active team only.
+        if (rpcName === "set_member_role" || rpcName === "remove_team_member") {
+          const teamId = account.member.team_id;
+          const inTeam = (id) => state.memberships.find((row) => row.member_id === id && row.team_id === teamId);
+          if (inTeam(memberId)?.role !== "owner") return send(403, { code: "42501", message: "팀원 권한은 팀장만 바꿀 수 있습니다." });
+          const target = inTeam(body.p_member);
+          if (rpcName === "remove_team_member" && body.p_member === memberId) return send(400, { code: "23514", message: "본인은 내보낼 수 없습니다." });
+          if (!target) return send(404, { code: "P0002", message: "이 팀의 팀원이 아닙니다." });
+          if (rpcName === "remove_team_member") {
+            if (target.role === "owner") return send(400, { code: "23514", message: "팀장은 내보낼 수 없습니다." });
+            state.memberships = state.memberships.filter((row) => row !== target);
+            return send(204);
+          }
+          if (target.role === "owner" && body.p_role !== "owner" && !state.memberships.some((row) => row.team_id === teamId && row.role === "owner" && row !== target)) {
+            return send(400, { code: "23514", message: "팀장은 최소 1명 있어야 합니다." });
+          }
+          target.role = body.p_role;
+          return send(204);
         }
         if (rpcName === "leave_team") {
           state.memberships = state.memberships.filter((row) => !(row.member_id === memberId && row.team_id === account.member.team_id));
@@ -165,6 +184,10 @@ async function fakeSupabase() {
         for (const key of ["user_id", "id", "username"]) {
           const filter = url.searchParams.get(key);
           if (filter?.startsWith("eq.")) members = members.filter((member) => member[key] === filter.slice(3));
+          if (filter?.startsWith("in.(")) {
+            const wanted = filter.slice(4, -1).split(",").map((value) => value.replace(/"/g, ""));
+            members = members.filter((member) => wanted.includes(member[key]));
+          }
         }
         if (request.method === "PATCH") {
           members = members.filter((member) => member.user_id === account.user.id);
@@ -357,7 +380,7 @@ function client(baseURL) {
     assert.equal((await browser.request("/api/team", { method: "POST", body: { action: "join", code: "O0O0" } })).status, 400);
     const created = await browser.request("/api/team", { method: "POST", body: { action: "create", name: " A팀 " } });
     assert.equal(created.status, 200, JSON.stringify(created.data));
-    assert.deepEqual(created.data.account.team, { id: alice.member.team_id, name: "A팀", invite_code: "K7QM3XPA", is_owner: true, can_rotate_code: true });
+    assert.deepEqual(created.data.account.team, { id: alice.member.team_id, name: "A팀", invite_code: "K7QM3XPA", is_owner: true, can_rotate_code: true, role: "owner", can_write: true });
     assert.deepEqual(created.data.account.teams, [{ id: alice.member.team_id, name: "A팀", is_owner: true }], "team list never carries invite codes");
     assert.deepEqual(upstream.state.calls.findLast((call) => call.path === "/rest/v1/rpc/create_team").body, { p_name: "A팀" });
     const rotated = await browser.request("/api/team", { method: "POST", body: { action: "regenerate" } });
@@ -404,6 +427,34 @@ function client(baseURL) {
     upstream.state.memberships = upstream.state.memberships.filter((row) => row.member_id !== bob.member.id);
     assert.equal((await browser.request("/api/session")).data.account.team.can_rotate_code, true, "nobody owns the team: anyone may rotate");
     aliceInA.role = "owner";
+    // Members of the active team, role changes and removals: owners only, team on screen required.
+    upstream.state.memberships.push({ member_id: bob.member.id, team_id: teamA.id, role: "viewer", joined_at: new Date(Date.now() + 1e6).toISOString() });
+    const listed = await browser.request("/api/team");
+    assert.equal(listed.status, 200, JSON.stringify(listed.data));
+    assert.equal(listed.data.teamId, teamA.id);
+    assert.deepEqual(listed.data.members.map((m) => [m.member_id, m.role, m.is_me]), [[alice.member.id, "owner", true], [bob.member.id, "viewer", false]]);
+    const roleCalls = () => upstream.state.calls.filter((call) => call.path === "/rest/v1/rpc/set_member_role").length;
+    const beforeRole = roleCalls();
+    assert.equal((await browser.request("/api/team", { method: "POST", body: { action: "setRole", memberId: bob.member.id, role: "member" } })).status, 400, "team on screen required");
+    assert.equal((await browser.request("/api/team", { method: "POST", body: { action: "setRole", memberId: bob.member.id, role: "admin", expectedTeamId: teamA.id } })).status, 400);
+    assert.equal((await browser.request("/api/team", { method: "POST", body: { action: "remove", memberId: "x", expectedTeamId: teamA.id } })).status, 400);
+    assert.equal((await browser.request("/api/team", { method: "POST", origin: "https://untrusted.example", body: { action: "setRole", memberId: bob.member.id, role: "member", expectedTeamId: teamA.id } })).status, 403);
+    assert.equal(roleCalls(), beforeRole, "invalid input never reaches upstream");
+    const promoted = await browser.request("/api/team", { method: "POST", body: { action: "setRole", memberId: bob.member.id, role: "member", expectedTeamId: teamA.id } });
+    assert.equal(promoted.status, 200, JSON.stringify(promoted.data));
+    const roleCall = upstream.state.calls.findLast((call) => call.path === "/rest/v1/rpc/set_member_role");
+    assert.deepEqual(roleCall.body, { p_member: bob.member.id, p_role: "member" });
+    assert.equal(roleCall.headers["x-teams-team"], teamA.id);
+    assert.equal((await browser.request("/api/team", { method: "POST", body: { action: "setRole", memberId: alice.member.id, role: "viewer", expectedTeamId: teamA.id } })).status, 400, "last owner");
+    aliceInA.role = "member";
+    assert.equal((await browser.request("/api/team", { method: "POST", body: { action: "remove", memberId: bob.member.id, expectedTeamId: teamA.id } })).status, 403, "only owners");
+    aliceInA.role = "viewer";
+    const viewerTeam = (await browser.request("/api/session")).data.account.team;
+    assert.deepEqual([viewerTeam.role, viewerTeam.can_write, viewerTeam.is_owner], ["viewer", false, false]);
+    aliceInA.role = "owner";
+    const removed = await browser.request("/api/team", { method: "POST", body: { action: "remove", memberId: bob.member.id, expectedTeamId: teamA.id } });
+    assert.equal(removed.status, 200, JSON.stringify(removed.data));
+    assert.equal(upstream.state.memberships.some((row) => row.member_id === bob.member.id), false);
     // Stale screen (shows B, active is A): leave is refused and nothing changes; malformed team id never reaches upstream.
     assert.equal((await browser.request("/api/team", { method: "POST", body: { action: "leave", expectedTeamId: "x" } })).status, 400);
     const staleLeave = await browser.request("/api/team", { method: "POST", body: { action: "leave", expectedTeamId: teamB.id } });
@@ -419,6 +470,7 @@ function client(baseURL) {
     const legacySession = (await browser.request("/api/session")).data.account;
     assert.equal(legacySession.team.id, teamB.id);
     assert.equal(legacySession.team.is_owner, true);
+    assert.deepEqual([legacySession.team.role, legacySession.team.can_write], ["owner", true], "legacy DB keeps write access");
     assert.deepEqual(legacySession.teams, [{ id: teamB.id, name: "B팀", is_owner: true }]);
     upstream.state.membershipsMissing = false;
     upstream.state.teamRpcError = { code: "23514", message: "이미 팀에 소속되어 있습니다." };

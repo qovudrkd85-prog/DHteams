@@ -22,6 +22,8 @@ const teamC = { id: "00000000-0000-4000-8000-0000000000cc", name: "현장지원�
     // Several teams per person: active team first in the mock's list is not required, keep joining order.
     const all = () => [teamA, teamB, teamC];
     await context.route("**/api/team", async (route) => {
+      // GET = members list of the team settings tab (not under test here).
+      if (route.request().method() === "GET") return route.fulfill({ json: { teamId: state.team?.id, members: [] } });
       const input = route.request().postDataJSON();
       teamCalls.push(input);
       const mine = [state.team, ...state.otherTeams];

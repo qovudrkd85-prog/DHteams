@@ -1,6 +1,7 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
+import { teamRoleFlags } from "@/lib/account/member-roles";
 import type { AccountIdentity, ProfileInput, SessionPayload, TeamSpace, TeamSummary } from "@/lib/account/types";
 import type { TeamMember } from "@/lib/team/workspace";
 
@@ -154,7 +155,10 @@ export function createAuthContext(request: NextRequest) {
     ]);
     if (ownerResult.error || listResult.error) throw teamFailure();
     if (row) {
-      team = { id: row.id, name: row.name, invite_code: row.invite_code, is_owner: isOwner, can_rotate_code: isOwner || !ownerResult.data };
+      team = {
+        id: row.id, name: row.name, invite_code: row.invite_code, is_owner: isOwner, can_rotate_code: isOwner || !ownerResult.data,
+        ...teamRoleFlags(roles.get(row.id), legacy, isOwner),
+      };
     }
     if (legacy) {
       teams = team ? [{ id: team.id, name: team.name, is_owner: team.is_owner }] : [];

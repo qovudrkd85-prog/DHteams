@@ -21,6 +21,13 @@ const setupSql = `
 const baseSchemas = ["schema", "schema-open-mode", "schema-update-all", "schema-trash", "schema-department-events", "schema-team-workspace", "schema-accounts", "schema-office-presence", "schema-teams"];
 
 const readSql = (name) => fs.readFileSync(path.resolve(__dirname, `../supabase/${name}.sql`), "utf8");
+// --roles: same suites with schema-member-roles.sql installed on top (new joiners start as viewers).
+const withRoles = process.argv.includes("--roles");
+const joinedRole = withRoles ? "viewer" : "member";
+async function installMemberships(db) {
+  await db.exec(readSql("schema-team-memberships"));
+  if (withRoles) await db.exec(readSql("schema-member-roles"));
+}
 
 async function openDb() {
   const db = new PGlite();
@@ -67,14 +74,14 @@ async function migrationSuite() {
     await one("insert into team_presence(member_id,layout_id,x,y) values ($1,$2,10,10) returning member_id", [members.carol.id, officeB.id]);
 
     await admin();
-    await db.exec(readSql("schema-team-memberships"));
+    await installMemberships(db);
     const migrated = await rows("select s.member_id, s.team_id, s.role from team_memberships s join team_members m on m.id = s.member_id order by m.username");
     assert.deepEqual(migrated.map((row) => [row.member_id, row.team_id, row.role]), [
       [members.alice.id, teamA.id, "owner"],
       [members.bob.id, teamA.id, "member"],
       [members.carol.id, teamB.id, "owner"],
     ]);
-    await db.exec(readSql("schema-team-memberships"));
+    await installMemberships(db);
     assert.equal((await one("select count(*)::int as n from team_memberships")).n, 3, "re-run keeps rows");
     // Joining order of migrated rows follows profile age, so owner handover picks the longest-standing member.
     assert.equal((await one("select count(*)::int as n from team_memberships s join team_members m on m.id = s.member_id where s.joined_at <> m.created_at")).n, 0);
@@ -145,7 +152,7 @@ async function rpcSuite() {
   const seatOwner = async (layoutId, desk) => (await one("select items from office_layouts where id = $1", [layoutId]))
     .items.find((entry) => entry.id === desk).member_id;
   try {
-    await db.exec(readSql("schema-team-memberships"));
+    await installMemberships(db);
 
     // Create = add a membership and move there.
     await session(ids.alice);
@@ -161,6 +168,13 @@ async function rpcSuite() {
     // Join = add a membership and move there. Same team twice is refused.
     await session(ids.carol);
     await one("select * from join_team($1)", [teamA.invite_code]);
+    assert.equal((await myMemberships(members.carol.id))[0].role, joinedRole);
+    if (withRoles) {
+      // carol writes A's data below: the owner grants write access first.
+      await admin();
+      await db.query("update team_memberships set role = 'member' where member_id = $1 and team_id = $2", [members.carol.id, teamA.id]);
+      await session(ids.carol);
+    }
     await session(ids.bob);
     await one("select * from join_team($1)", [teamA.invite_code]);
     const joinedB = await one("select * from join_team($1)", [teamB.invite_code]);
@@ -251,7 +265,7 @@ async function rpcSuite() {
     await admin();
     assert.deepEqual((await rows(
       "select m.username, s.role from team_memberships s join team_members m on m.id = s.member_id where s.team_id = $1 order by m.username", [teamA.id],
-    )).map((r) => `${r.username}:${r.role}`), ["bob:member", "carol:owner"]);
+    )).map((r) => `${r.username}:${r.role}`), [`bob:${joinedRole}`, "carol:owner"]);
     await session(ids.carol);
     const rotatedByCarol = await one("select * from regenerate_team_code()");
     assert.notEqual(rotatedByCarol.invite_code, rotatedA.invite_code);
@@ -289,7 +303,7 @@ async function attendanceSuite() {
     "insert into team_attendance(member_id) values ($1) on conflict (member_id, team_id, work_date) do nothing returning *", [memberId],
   );
   try {
-    await db.exec(readSql("schema-team-memberships"));
+    await installMemberships(db);
     await session(ids.alice);
     const teamA = await one("select * from create_team('A팀')");
     const teamB = await one("select * from create_team('B팀')");
@@ -325,7 +339,7 @@ async function expectedTeamSuite() {
   const { db, one, rows, rejects, session, admin, members } = await openDb();
   const headers = (value) => db.query("select set_config('request.headers', $1, false)", [value]);
   try {
-    await db.exec(readSql("schema-team-memberships"));
+    await installMemberships(db);
     await session(ids.alice);
     const teamA = await one("select * from create_team('A팀')");
     const teamB = await one("select * from create_team('B팀')");
@@ -375,6 +389,7 @@ async function expectedTeamSuite() {
 }
 
 (async () => {
+  if (withRoles) console.log("(with schema-member-roles.sql)");
   await migrationSuite();
   await expectedTeamSuite();
   await rpcSuite();

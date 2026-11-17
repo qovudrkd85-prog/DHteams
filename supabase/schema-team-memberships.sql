@@ -280,7 +280,7 @@ begin
     and not exists (select 1 from public.team_memberships where team_id = leaving and role = 'owner' and member_id <> actor.id) then
     select member_id into successor from public.team_memberships
       where team_id = leaving and member_id <> actor.id
-      order by joined_at, member_id limit 1;
+      order by (role = 'member') desc, joined_at, member_id limit 1;  -- writers before viewers (schema-member-roles.sql)
     if successor is not null then
       update public.team_memberships set role = 'owner' where member_id = successor and team_id = leaving;
     end if;

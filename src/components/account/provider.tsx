@@ -2,6 +2,7 @@
 
 import { createContext, Fragment, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LoaderCircle } from "lucide-react";
+import type { MemberRole } from "@/lib/account/member-roles";
 import type { Account, ProfileInput, SessionPayload } from "@/lib/account/types";
 import { setScreenTeam } from "@/lib/supabase/client";
 import type { TeamMember } from "@/lib/team/workspace";
@@ -28,7 +29,9 @@ export type TeamActionInput =
   | { action: "join"; code: string }
   | { action: "switch"; teamId: string }
   | { action: "leave"; expectedTeamId?: string }
-  | { action: "regenerate"; expectedTeamId?: string };
+  | { action: "regenerate"; expectedTeamId?: string }
+  | { action: "setRole"; expectedTeamId: string; memberId: string; role: MemberRole }
+  | { action: "remove"; expectedTeamId: string; memberId: string };
 
 const AccountContext = createContext<AccountContextValue | null>(null);
 const connectionError = "서버에 연결하지 못했습니다. 연결을 확인하고 다시 시도해 주세요.";

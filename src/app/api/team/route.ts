@@ -1,9 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { isMemberRole, toMemberEntries, type MemberProfileRow, type MemberRole, type MembershipRow } from "@/lib/account/member-roles";
 import { AccountError, accountFailure, createAuthContext, readJson, requireSameOrigin, sessionPayload } from "@/lib/server-auth";
 
-type TeamAction = "create" | "join" | "leave" | "regenerate" | "switch";
-const actions: readonly TeamAction[] = ["create", "join", "leave", "regenerate", "switch"];
+type TeamAction = "create" | "join" | "leave" | "regenerate" | "switch" | "setRole" | "remove";
+const actions: readonly TeamAction[] = ["create", "join", "leave", "regenerate", "switch", "setRole", "remove"];
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function readAction(value: unknown): TeamAction {
@@ -28,6 +29,41 @@ function readTeamId(value: unknown): string {
   return value.toLowerCase();
 }
 
+function readMemberId(value: unknown): string {
+  if (typeof value !== "string" || !uuidPattern.test(value)) throw new AccountError("팀원을 다시 선택해 주세요.");
+  return value.toLowerCase();
+}
+
+function readRole(value: unknown): MemberRole {
+  if (!isMemberRole(value)) throw new AccountError("권한은 팀장·쓰기·읽기 중에서 골라 주세요.");
+  return value;
+}
+
+// Members of the team I am looking at (RLS: memberships of my active team, profiles of my team mates).
+export async function GET(request: NextRequest) {
+  let auth: ReturnType<typeof createAuthContext> | undefined;
+  try {
+    auth = createAuthContext(request);
+    const account = await auth.getAccount();
+    if (!account.team) return auth.applyCookies(NextResponse.json({ members: [] }));
+    const teamId = account.team.id;
+    const { data: memberships, error } = await auth.supabase.from("team_memberships")
+      .select("member_id,role,joined_at").eq("team_id", teamId).order("joined_at");
+    if (error) throw new AccountError("팀원 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.", 503);
+    const rows = (memberships ?? []) as MembershipRow[];
+    const ids = rows.map((row) => row.member_id);
+    const { data: profiles, error: profileError } = ids.length
+      ? await auth.supabase.from("team_members").select("id,name,role,avatar,color").in("id", ids)
+      : { data: [], error: null };
+    if (profileError) throw new AccountError("팀원 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.", 503);
+    const members = toMemberEntries(rows, (profiles ?? []) as MemberProfileRow[], account.member.id);
+    return auth.applyCookies(NextResponse.json({ teamId, members }));
+  } catch (error) {
+    const response = accountFailure(error);
+    return auth ? auth.applyCookies(response) : response;
+  }
+}
+
 export async function POST(request: NextRequest) {
   const denied = requireSameOrigin(request);
   if (denied) return denied;
@@ -38,6 +74,8 @@ export async function POST(request: NextRequest) {
     const body = await readJson(request);
     const action = readAction(body.action);
     // Leave and code rotation act on the active team: send the team on screen so a stale screen is refused.
+    // Role changes and removals always name the team on screen.
+    if ((action === "setRole" || action === "remove") && body.expectedTeamId === undefined) throw new AccountError("팀 화면을 새로고침한 뒤 다시 시도해 주세요.");
     const screenTeam = body.expectedTeamId === undefined ? null : readTeamId(body.expectedTeamId);
     const guarded = <T extends { setHeader: (name: string, value: string) => T }>(builder: T): T =>
       screenTeam ? builder.setHeader("x-teams-team", screenTeam) : builder;
@@ -46,7 +84,9 @@ export async function POST(request: NextRequest) {
         : action === "join" ? auth.supabase.rpc("join_team", { p_code: readCode(body.code) })
           : action === "switch" ? auth.supabase.rpc("switch_team", { p_team: readTeamId(body.teamId) })
             : action === "leave" ? guarded(auth.supabase.rpc("leave_team"))
-              : guarded(auth.supabase.rpc("regenerate_team_code"));
+              : action === "setRole" ? guarded(auth.supabase.rpc("set_member_role", { p_member: readMemberId(body.memberId), p_role: readRole(body.role) }))
+                : action === "remove" ? guarded(auth.supabase.rpc("remove_team_member", { p_member: readMemberId(body.memberId) }))
+                  : guarded(auth.supabase.rpc("regenerate_team_code"));
     const { error } = await call;
     if (error) {
       if (["PGRST202", "42883", "42703", "42P01"].includes(error.code)) {

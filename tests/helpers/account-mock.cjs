@@ -17,7 +17,7 @@ async function installAccountMock(context, { members = [], authenticated = true 
     failProfile: false,
     failStatus: false,
     registrationAvailable: true,
-    team: { id: "00000000-0000-4000-8000-0000000000aa", name: "시험 팀", invite_code: "K7QM3XPA", is_owner: true, can_rotate_code: true },
+    team: { id: "00000000-0000-4000-8000-0000000000aa", name: "시험 팀", invite_code: "K7QM3XPA", is_owner: true, can_rotate_code: true, role: "owner", can_write: true },
     accounts,
     get account() { return current; },
     useMember(index) { current = accounts[index] ?? null; },
