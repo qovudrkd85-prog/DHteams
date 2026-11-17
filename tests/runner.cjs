@@ -347,4 +347,34 @@ for (const speed of [6, 12]) {
   assert.notEqual(r.dailySeed("2026-11-13"), seed);
 }
 
-console.log("PASS: runner jump physics, speed, jumpable gaps, bots to 3000 m, coyote/buffer, determinism, immutability, phases, score, best, view, daily seed.");
+// 15. Pause (R4): only running becomes paused; a paused game never advances time or distance.
+{
+  let running = started(41);
+  for (let i = 0; i < 60; i += 1) running = r.stepRunner(running, UP);
+  assert.equal(running.phase, "running");
+  assert.ok(running.x > 0 && running.time > 0, "the run has moved before pausing");
+  const ready = r.initialRunnerState(41);
+  let over = started(41);
+  while (over.phase !== "over") over = r.stepRunner(over, UP);
+  const paused = r.pauseRunner(running);
+  for (const [name, state] of [["ready", ready], ["over", over], ["paused", paused]]) {
+    deepFreeze(state);
+    const out = r.pauseRunner(state);
+    assert.equal(out.phase, name, `pause keeps ${name}`);
+    same(out, state, `pause changes nothing in ${name}`);
+  }
+  deepFreeze(running);
+  const fromRunning = r.pauseRunner(running);
+  assert.equal(fromRunning.phase, "paused", "running -> paused");
+  assert.notEqual(fromRunning, running, "pause returns a new object");
+  same({ ...fromRunning, phase: "running" }, running, "pause changes only the phase");
+  let still = fromRunning;
+  for (let i = 0; i < 120; i += 1) still = r.stepRunner(still, UP);
+  assert.equal(still.phase, "paused", "2 s of steps without a press stay paused");
+  assert.equal(still.x, fromRunning.x, "paused: distance does not move");
+  assert.equal(still.y, fromRunning.y, "paused: height does not move");
+  assert.equal(still.time, fromRunning.time, "paused: time does not move");
+  assert.equal(still.coins, fromRunning.coins, "paused: coins do not change");
+}
+
+console.log("PASS: runner jump physics, speed, jumpable gaps, bots to 3000 m, coyote/buffer, determinism, immutability, phases, score, best, view, daily seed, pause.");

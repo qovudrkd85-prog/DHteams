@@ -64,6 +64,7 @@ export function HealingRunner({ member, isDay, onResult }: HealingRunnerProps) {
     let shownPhase: RunnerPhase | null = null;
     let shownAir = "";
     let size = { w: 0, h: 0, dpr: 0 };
+    const reducedMotion = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
 
     const draw = () => {
       const w = root.clientWidth;
@@ -75,7 +76,7 @@ export function HealingRunner({ member, isDay, onResult }: HealingRunnerProps) {
         canvas.height = Math.max(1, Math.round(h * dpr));
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      paintRunner(ctx, state, { width: w, height: h, isDay: propsRef.current.isDay, color: propsRef.current.color });
+      paintRunner(ctx, state, { width: w, height: h, isDay: propsRef.current.isDay, color: propsRef.current.color, calm: reducedMotion?.matches === true });
     };
 
     const publish = (now: number, force: boolean) => {

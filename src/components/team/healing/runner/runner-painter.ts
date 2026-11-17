@@ -10,6 +10,8 @@ export interface RunnerFrame {
   isDay: boolean;
   /** Runner body colour (my member colour). */
   color: string;
+  /** prefers-reduced-motion: coins stop spinning and sparkling. Play is unchanged. */
+  calm?: boolean;
 }
 
 /** Ground line (y = 0) sits this far down the field; leaves ≥ 3 m below for the water at 9 m view height. */
@@ -188,7 +190,7 @@ function paintPlatforms(v: View, state: RunnerState, isDay: boolean): void {
 }
 
 /** Coins spin (width shimmer) and flash a small sparkle, time-based and staggered per coin. */
-function paintCoins(v: View, state: RunnerState): void {
+function paintCoins(v: View, state: RunnerState, calm: boolean): void {
   const { ctx, k, width } = v;
   const r = COIN_DRAW_R_M * k;
   for (const item of state.level.items) {
@@ -196,7 +198,7 @@ function paintCoins(v: View, state: RunnerState): void {
     if (cx < -k || cx > width + k || state.taken.includes(item.id)) continue;
     const cy = sy(v, item.y);
     const phase = state.time * 5 + item.id * 1.7;
-    const rx = r * (0.45 + 0.55 * Math.abs(Math.cos(phase * 0.6)));
+    const rx = calm ? r : r * (0.45 + 0.55 * Math.abs(Math.cos(phase * 0.6)));
     ctx.fillStyle = "#d39a1c";
     ctx.beginPath();
     ctx.ellipse(cx, cy, rx, r, 0, 0, Math.PI * 2);
@@ -205,7 +207,7 @@ function paintCoins(v: View, state: RunnerState): void {
     ctx.beginPath();
     ctx.ellipse(cx, cy, rx * 0.72, r * 0.72, 0, 0, Math.PI * 2);
     ctx.fill();
-    if (Math.sin(phase) > 0.75) {
+    if (!calm && Math.sin(phase) > 0.75) {
       const s = Math.max(2, 0.12 * k);
       ctx.fillStyle = "#fffbe6";
       rect(ctx, cx + r * 0.4 - s / 2, cy - r * 1.1 - s * 1.5, s, s * 3);
@@ -303,7 +305,7 @@ export function paintRunner(ctx: CanvasRenderingContext2D, state: RunnerState, f
   paintFarLayer(v, colors, frame.isDay, v.left);
   paintSea(v, colors, v.left);
   paintPlatforms(v, state, frame.isDay);
-  paintCoins(v, state);
+  paintCoins(v, state, frame.calm === true);
   paintRunnerBody(v, state, frame.color);
   if (state.phase === "over") paintSplash(v, state, colors);
 }
