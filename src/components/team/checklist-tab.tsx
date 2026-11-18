@@ -1,30 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { ChevronDown, ListChecks } from "lucide-react";
-import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
-import {
-  ChecklistConflictError,
-  ChecklistUnavailableError,
-  addChecklistItem,
-  arrangeItems,
-  checklistSummary,
-  listChecklistItems,
-  nextSortOrder,
-  openOrder,
-  setChecklistItemDeleted,
-  updateChecklistItem,
-  type ChecklistItem,
-  type ChecklistPatch,
-} from "@/lib/checklist-items";
+import { arrangeItems, checklistSummary, openOrder, type ChecklistItem } from "@/lib/checklist-items";
 import { projectToneMap, toneFor } from "@/lib/project-deadlines";
 import type { Project } from "@/lib/types";
 import { ChecklistProject } from "@/components/team/checklist-project";
+import { useChecklist } from "@/components/team/use-checklist";
 
 const OPEN_KEY = "teams-checklist-open";
-const UNDO_MS = 5000;
 
 function readOpen(): string | null {
   try { return window.localStorage.getItem(OPEN_KEY); } catch { return null; }
@@ -35,7 +21,6 @@ function writeOpen(id: string | null) {
     else window.localStorage.removeItem(OPEN_KEY);
   } catch { /* The open project stays in memory only. */ }
 }
-const message = (err: unknown) => (err instanceof Error ? err.message : "과업 할 일을 저장하지 못했습니다.");
 const shortDate = (key: string) => `${Number(key.slice(5, 7))}/${Number(key.slice(8))}`;
 
 interface ChecklistTabProps {
@@ -49,13 +34,9 @@ interface ChecklistTabProps {
 
 /** "과업 할 일" tab: every project as a row; one expanded at a time shows its checklist. */
 export function ChecklistTab({ projects, projectsLoading, canEdit, focus }: ChecklistTabProps) {
-  const [items, setItems] = useState<ChecklistItem[] | null>(null);
-  const [unavailable, setUnavailable] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(readOpen);
   // Display order taken when a project is expanded, so checking an item never makes it jump.
   const [order, setOrder] = useState<{ project: string; ids: string[] } | null>(null);
-  const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(new Set());
   const [seenFocus, setSeenFocus] = useState<number | null>(null);
   if (focus && focus.seq !== seenFocus) {
     setSeenFocus(focus.seq);
@@ -64,16 +45,7 @@ export function ChecklistTab({ projects, projectsLoading, canEdit, focus }: Chec
     writeOpen(focus.project);
   }
 
-  const load = useCallback(() => {
-    return listChecklistItems()
-      .then((rows) => { setItems(rows); setUnavailable(false); setLoadError(null); })
-      .catch((err: unknown) => {
-        if (err instanceof ChecklistUnavailableError) setUnavailable(true);
-        else setLoadError(message(err));
-        setItems((prev) => prev ?? []);
-      });
-  }, []);
-  useEffect(() => { void load(); }, [load]);
+  const { items, unavailable, loadError, busyIds, load, add, patch, remove } = useChecklist({ onBeforeChange: (id) => keepOrder(id) });
 
   const toneMap = useMemo(() => projectToneMap(projects.map((p) => p.id)), [projects]);
   const byProject = useMemo(() => {
@@ -91,51 +63,6 @@ export function ChecklistTab({ projects, projectsLoading, canEdit, focus }: Chec
   // Snapshot the order before the first change, so the clicked row stays where it is.
   function keepOrder(projectId: string) {
     if (order?.project !== projectId) setOrder({ project: projectId, ids: openOrder(byProject.get(projectId) ?? []) });
-  }
-  const replace = (row: ChecklistItem) => setItems((prev) => (prev ?? []).map((item) => (item.id === row.id ? row : item)));
-  const setBusy = (id: string, on: boolean) =>
-    setBusyIds((prev) => { const next = new Set(prev); if (on) next.add(id); else next.delete(id); return next; });
-  function fail(err: unknown) {
-    toast.error(message(err));
-    if (err instanceof ChecklistConflictError) void load();
-  }
-
-  async function add(projectId: string, content: string): Promise<boolean> {
-    keepOrder(projectId);
-    try {
-      const row = await addChecklistItem({ project_id: projectId, content, sort_order: nextSortOrder(byProject.get(projectId) ?? []) });
-      setItems((prev) => [...(prev ?? []), row]);
-      return true;
-    } catch (err) {
-      fail(err);
-      return false;
-    }
-  }
-  async function patch(item: ChecklistItem, change: ChecklistPatch) {
-    keepOrder(item.project_id);
-    setBusy(item.id, true);
-    // Show the change at once; the saved row replaces it, a failure rolls it back.
-    replace({ ...item, ...change });
-    try { replace(await updateChecklistItem(item, change)); } catch (err) { replace(item); fail(err); } finally { setBusy(item.id, false); }
-  }
-  async function remove(item: ChecklistItem) {
-    keepOrder(item.project_id);
-    setBusy(item.id, true);
-    try {
-      const gone = await setChecklistItemDeleted(item, true);
-      setItems((prev) => (prev ?? []).filter((row) => row.id !== item.id));
-      toast("할 일을 지웠어요.", {
-        duration: UNDO_MS,
-        action: {
-          label: "되돌리기",
-          onClick: () => {
-            setChecklistItemDeleted(gone, false)
-              .then((row) => setItems((prev) => [...(prev ?? []), row]))
-              .catch(fail);
-          },
-        },
-      });
-    } catch (err) { fail(err); } finally { setBusy(item.id, false); }
   }
 
   return (

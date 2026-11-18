@@ -11,6 +11,7 @@ import { AppHeader } from "@/components/app-header";
 import { LogTable } from "@/components/log-table";
 import { NodeTree } from "@/components/node-tree";
 import { ScheduleCalendar } from "@/components/schedule-calendar";
+import { ProjectQuickAdd } from "@/components/project-quick-add";
 import { TrashDialog } from "@/components/trash-dialog";
 import {
   AlertDialog,
@@ -89,6 +90,8 @@ export function ProjectWorkspace({
   const [projectDeleteOpen, setProjectDeleteOpen] = useState(false);
   const [trashOpen, setTrashOpen] = useState(false);
   const [scheduleRevision, setScheduleRevision] = useState(0);
+  // Bumped by the side-panel quick add; remounts only the to-do box or the key-notes box.
+  const [quickAdds, setQuickAdds] = useState({ todo: 0, memo: 0 });
   const router = useRouter();
 
   const tree = useMemo(() => buildTree(nodes), [nodes]);
@@ -330,6 +333,13 @@ export function ProjectWorkspace({
             <CalendarDays className="size-4 shrink-0 text-rose-500" />
             00_업무일정
           </button>
+          <ProjectQuickAdd
+            projectId={projectId}
+            onAdded={(kind) => {
+              setQuickAdds((prev) => ({ ...prev, [kind]: prev[kind] + 1 }));
+              setSelectedId(SCHEDULE_ID);
+            }}
+          />
 
           <ScrollArea className="max-h-[60vh] flex-1 p-2 lg:max-h-none">
             {loading ? (
@@ -353,7 +363,7 @@ export function ProjectWorkspace({
         {/* 우: 업무일정 달력 또는 선택한 파일의 이력 */}
         <section className="flex min-w-0 flex-1 flex-col gap-3">
           {selectedId === SCHEDULE_ID ? (
-            <ScheduleCalendar projectId={projectId} refreshKey={scheduleRevision} />
+            <ScheduleCalendar projectId={projectId} refreshKey={scheduleRevision} quickAdds={quickAdds} />
           ) : selectedNode && selectedNode.kind === "file" ? (
             <>
               <div className="flex items-center justify-between">

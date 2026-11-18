@@ -72,6 +72,25 @@ export async function listChecklistItems(): Promise<ChecklistItem[]> {
   return (data ?? []) as ChecklistItem[];
 }
 
+/** One project's live items, in list order. */
+export async function listProjectChecklistItems(projectId: string): Promise<ChecklistItem[]> {
+  const { data, error } = await createClient()
+    .from(TABLE)
+    .select(COLUMNS)
+    .eq("project_id", projectId)
+    .is("deleted_at", null)
+    .order("sort_order", { ascending: true })
+    .order("created_at", { ascending: true });
+  if (error) throw databaseError(error);
+  return (data ?? []) as ChecklistItem[];
+}
+
+/** Adds an item at the end of a project's list (quick add from the side panel). */
+export async function addChecklistItemAtEnd(projectId: string, content: string): Promise<ChecklistItem> {
+  const current = await listProjectChecklistItems(projectId);
+  return addChecklistItem({ project_id: projectId, content, sort_order: nextSortOrder(current) });
+}
+
 /** For the team calendar: dated items between two dates (inclusive) plus open undated ones. */
 export async function listCalendarChecklistItems(first: string, last: string): Promise<ChecklistItem[]> {
   const { data, error } = await createClient()

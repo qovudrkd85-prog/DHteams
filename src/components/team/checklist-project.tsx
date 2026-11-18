@@ -6,6 +6,18 @@ import { CalendarPlus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CHECKLIST_ITEM_MAX, doneTextClass, type ChecklistItem, type ChecklistPatch } from "@/lib/checklist-items";
 
+const HIDE_DONE_KEY = "teams-checklist-hide-done";
+
+function readHideDone(): boolean {
+  try { return window.localStorage.getItem(HIDE_DONE_KEY) === "1"; } catch { return false; }
+}
+function writeHideDone(on: boolean) {
+  try {
+    if (on) window.localStorage.setItem(HIDE_DONE_KEY, "1");
+    else window.localStorage.removeItem(HIDE_DONE_KEY);
+  } catch { /* The choice stays in memory only. */ }
+}
+
 const shortDate = (key: string) => `${Number(key.slice(5, 7))}/${Number(key.slice(8))}`;
 
 interface RowProps {
@@ -123,6 +135,7 @@ interface ChecklistProjectProps {
 export function ChecklistProject({ projectId, items, canEdit, busyIds, onAdd, onPatch, onDelete }: ChecklistProjectProps) {
   const [text, setText] = useState("");
   const [adding, setAdding] = useState(false);
+  const [hideDone, setHideDone] = useState(readHideDone);
   const inputRef = useRef<HTMLInputElement>(null);
 
   async function add() {
@@ -134,13 +147,26 @@ export function ChecklistProject({ projectId, items, canEdit, busyIds, onAdd, on
     inputRef.current?.focus();
   }
 
+  const doneCount = items.filter((item) => item.done).length;
+  const shown = hideDone ? items.filter((item) => !item.done) : items;
+  function toggleHideDone() {
+    setHideDone((prev) => { writeHideDone(!prev); return !prev; });
+  }
+
   return (
     <div className="border-t border-slate-100 px-2 pt-1 pb-3" data-testid="checklist-body" data-project={projectId}>
+      {doneCount > 0 && (
+        <div className="flex justify-end px-2 pt-1">
+          <button type="button" onClick={toggleHideDone} data-testid="checklist-hide-done" className="text-[11px] text-slate-500 underline-offset-2 hover:text-slate-700 hover:underline">
+            {hideDone ? `완료 ${doneCount}건 보기` : `완료 ${doneCount}건 숨기기`}
+          </button>
+        </div>
+      )}
       {items.length === 0 ? (
         <p className="px-2 py-3 text-xs text-slate-500">{canEdit ? "아직 할 일이 없어요. 아래에 적어 보세요." : "아직 할 일이 없어요."}</p>
-      ) : (
+      ) : shown.length === 0 ? null : (
         <ul className="grid gap-0.5">
-          {items.map((item) => (
+          {shown.map((item) => (
             <ChecklistRow key={item.id} item={item} canEdit={canEdit} busy={busyIds.has(item.id)} onPatch={onPatch} onDelete={onDelete} />
           ))}
         </ul>

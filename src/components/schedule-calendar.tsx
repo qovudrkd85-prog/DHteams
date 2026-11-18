@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { useAccount } from "@/components/account/provider";
 import { MonthMemo } from "@/components/month-memo";
+import { ProjectChecklist } from "@/components/project-checklist";
 import { ScheduleWeek, useScheduleView } from "@/components/schedule-week";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -96,9 +97,12 @@ const errorMessage = (error: unknown, fallback: string) =>
 export function ScheduleCalendar({
   projectId,
   refreshKey = 0,
+  quickAdds = { todo: 0, memo: 0 },
 }: {
   projectId: string;
   refreshKey?: number;
+  /** Side-panel quick add counters; a change remounts (reloads) that box. */
+  quickAdds?: { todo: number; memo: number };
 }) {
   const [month, setMonth] = useState(() => new Date());
   const [schedules, setSchedules] = useState<Schedule[]>([]);
@@ -718,7 +722,9 @@ export function ScheduleCalendar({
         함께 쓰는 일정 · 30초마다 자동 갱신
       </p>
 
-      <MonthMemo projectId={projectId} month={memoMonth} />
+      <ProjectChecklist key={`todo-${quickAdds.todo}`} projectId={projectId} />
+
+      <MonthMemo key={`memo-${quickAdds.memo}`} projectId={projectId} month={memoMonth} />
 
       {/* 이번 달 포스트잇 모아보기 (week mode shows the same rows on the board) */}
       {isWeek ? null : (
