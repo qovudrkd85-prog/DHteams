@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { AccountError, accountFailure, createAuthContext, jsonError, requireSameOrigin } from "@/lib/server-auth";
 
-const TABLES = new Set(["projects", "nodes", "file_logs", "schedules", "project_memos", "office_layouts", "department_events", "team_members", "team_attendance", "team_presence", "project_members", "project_checklist_items"]);
+const TABLES = new Set(["projects", "nodes", "file_logs", "schedules", "project_memos", "office_layouts", "department_events", "team_members", "team_attendance", "team_presence", "project_members", "project_checklist_items", "project_memo_items"]);
 const REQUEST_HEADERS = ["content-type", "accept", "prefer", "range", "range-unit", "if-match", "if-none-match"];
 // The team the screen shows. The database answers nothing for a stale screen (another device switched teams).
 const TEAM_HEADER = "x-teams-team";
