@@ -5,3 +5,15 @@ export const PERMISSION_MESSAGE = "권한이 없거나 팀이 바뀌었습니다
 export function requireRows(data: readonly unknown[] | null): void {
   if (!data || data.length === 0) throw new Error(PERMISSION_MESSAGE);
 }
+
+/** Postgres 42501 = RLS refused the row; PostgREST PGRST116 = .single() found no row it may touch. */
+const PERMISSION_CODES = ["42501", "PGRST116"];
+
+export function isPermissionError(error: { code?: string } | null | undefined): boolean {
+  return PERMISSION_CODES.includes(error?.code ?? "");
+}
+
+/** Database error to a thrown Error: permission codes get the Korean message, others keep theirs. */
+export function toError(error: { code?: string; message: string }): Error {
+  return new Error(isPermissionError(error) ? PERMISSION_MESSAGE : error.message);
+}

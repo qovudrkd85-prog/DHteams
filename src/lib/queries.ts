@@ -1,4 +1,4 @@
-import { requireRows } from "@/lib/db-errors";
+import { PERMISSION_MESSAGE, requireRows, toError } from "@/lib/db-errors";
 import { createClient } from "@/lib/supabase/client";
 import type {
   FileLog,
@@ -10,8 +10,8 @@ import type {
   TreeNode,
 } from "@/lib/types";
 
-function unwrap<T>(result: { data: T | null; error: { message: string } | null }): T {
-  if (result.error) throw new Error(result.error.message);
+function unwrap<T>(result: { data: T | null; error: { message: string; code?: string } | null }): T {
+  if (result.error) throw toError(result.error);
   return result.data as T;
 }
 
@@ -69,7 +69,7 @@ export async function deleteProject(id: string): Promise<void> {
     .update({ deleted_at: new Date().toISOString() })
     .eq("id", id)
     .select("id");
-  if (error) throw new Error(error.message);
+  if (error) throw toError(error);
   requireRows(data);
 }
 
@@ -133,7 +133,7 @@ export async function deleteNode(id: string, descendantIds: string[] = []): Prom
     .update({ deleted_at: new Date().toISOString() })
     .in("id", targets)
     .select("id");
-  if (error) throw new Error(error.message);
+  if (error) throw toError(error);
   requireRows(data);
 }
 
@@ -183,7 +183,7 @@ export async function deleteLog(id: string): Promise<void> {
     .update({ deleted_at: new Date().toISOString() })
     .eq("id", id)
     .select("id");
-  if (error) throw new Error(error.message);
+  if (error) throw toError(error);
   requireRows(data);
 }
 
@@ -212,7 +212,7 @@ export async function addMemberByEmail(
     p_email: email.trim(),
     p_role: role,
   });
-  if (error) throw new Error(error.message);
+  if (error) throw toError(error);
 }
 
 export async function removeMember(projectId: string, userId: string): Promise<void> {
@@ -222,7 +222,7 @@ export async function removeMember(projectId: string, userId: string): Promise<v
     .delete()
     .eq("project_id", projectId)
     .eq("user_id", userId);
-  if (error) throw new Error(error.message);
+  if (error) throw toError(error);
 }
 
 // --------------------------------------------------------------- schedules
@@ -328,7 +328,17 @@ export async function updateSchedule(
       .select()
       .maybeSingle(),
   );
-  if (!row) throw new ScheduleConflictError();
+  if (!row) {
+    // 0 rows but the row still has our updated_at: the write was refused, not beaten by a teammate.
+    const { data: current } = await supabase
+      .from("schedules")
+      .select("updated_at")
+      .eq("id", id)
+      .is("deleted_at", null)
+      .maybeSingle();
+    if (current?.updated_at === expectedUpdatedAt) throw new Error(PERMISSION_MESSAGE);
+    throw new ScheduleConflictError();
+  }
   return row;
 }
 
@@ -339,7 +349,7 @@ export async function deleteSchedule(id: string): Promise<void> {
     .update({ deleted_at: new Date().toISOString() })
     .eq("id", id)
     .select("id");
-  if (error) throw new Error(error.message);
+  if (error) throw toError(error);
   requireRows(data);
 }
 
@@ -379,7 +389,7 @@ export async function getMemoSnapshot(projectId: string, month: string): Promise
     .eq("project_id", projectId)
     .eq("month", month)
     .maybeSingle();
-  if (error) throw new Error(error.message);
+  if (error) throw toError(error);
   return { content: data?.content ?? "", updatedAt: data?.updated_at ?? null };
 }
 
@@ -402,7 +412,7 @@ export async function saveMemoChecked(
       .select("updated_at")
       .single();
     if (error?.code === "23505") throw new MemoConflictError(await getMemoSnapshot(projectId, month));
-    if (error) throw new Error(error.message);
+    if (error) throw toError(error);
     return data.updated_at;
   }
   const { data, error } = await supabase
@@ -413,8 +423,13 @@ export async function saveMemoChecked(
     .eq("updated_at", base)
     .select("updated_at")
     .maybeSingle();
-  if (error) throw new Error(error.message);
-  if (!data) throw new MemoConflictError(await getMemoSnapshot(projectId, month));
+  if (error) throw toError(error);
+  if (!data) {
+    const latest = await getMemoSnapshot(projectId, month);
+    // Still our base: nobody saved first, so the update was refused.
+    if (latest.updatedAt === base) throw new Error(PERMISSION_MESSAGE);
+    throw new MemoConflictError(latest);
+  }
   return data.updated_at;
 }
 
@@ -523,7 +538,7 @@ export async function listProjectTrash(projectId: string): Promise<TrashItem[]> 
 export async function restoreItem(kind: TrashKind, id: string): Promise<void> {
   const supabase = createClient();
   const { data, error } = await supabase.from(TABLE[kind]).update({ deleted_at: null }).eq("id", id).select("id");
-  if (error) throw new Error(error.message);
+  if (error) throw toError(error);
   requireRows(data);
 }
 
@@ -531,7 +546,7 @@ export async function restoreItem(kind: TrashKind, id: string): Promise<void> {
 export async function purgeItem(kind: TrashKind, id: string): Promise<void> {
   const supabase = createClient();
   const { data, error } = await supabase.from(TABLE[kind]).delete().eq("id", id).select("id");
-  if (error) throw new Error(error.message);
+  if (error) throw toError(error);
   requireRows(data);
 }
 

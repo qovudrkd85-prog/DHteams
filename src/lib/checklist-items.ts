@@ -1,3 +1,4 @@
+import { PERMISSION_MESSAGE, toError } from "@/lib/db-errors";
 import { createClient } from "@/lib/supabase/client";
 
 /** One to-do line of a project (project_checklist_items). The server stamps the author. */
@@ -48,7 +49,7 @@ export class ChecklistConflictError extends Error {
 function databaseError(error: { code?: string; message: string }): Error {
   // Missing relation in PostgREST or Postgres (same detection as memo-items.ts).
   if (["PGRST205", "42P01"].includes(error.code ?? "")) return new ChecklistUnavailableError();
-  return new Error(error.message);
+  return toError(error);
 }
 
 function cleanContent(content: string): string {
@@ -126,7 +127,12 @@ async function conditionalUpdate(item: ChecklistItem, values: Record<string, unk
     .select(COLUMNS)
     .maybeSingle();
   if (error) throw databaseError(error);
-  if (!data) throw new ChecklistConflictError();
+  if (!data) {
+    // 0 rows but the row still has our updated_at: the write was refused, not beaten by a teammate.
+    const { data: current } = await createClient().from(TABLE).select("updated_at").eq("id", item.id).maybeSingle();
+    if (current?.updated_at === item.updated_at) throw new Error(PERMISSION_MESSAGE);
+    throw new ChecklistConflictError();
+  }
   return data as ChecklistItem;
 }
 

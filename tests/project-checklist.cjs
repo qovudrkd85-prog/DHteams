@@ -42,7 +42,7 @@ function load(file, deps = {}) {
   vm.runInNewContext(transpile(file), box);
   return box.module.exports;
 }
-const ci = load("checklist-items.ts");
+const ci = load("checklist-items.ts", { "@/lib/db-errors": load("db-errors.ts") });
 const pd = load("project-deadlines.ts", {
   "@/lib/week-blocks": load("week-blocks.ts"),
   "@/lib/week-view": load("week-view.ts"),
@@ -101,13 +101,15 @@ const item = (id, extra = {}) => ({
   rec = calls.at(-1);
   assert.deepEqual(op(rec, "or")[0].slice(1), ["and(due_date.gte.2026-10-26,due_date.lte.2026-12-06),and(due_date.is.null,done.is.false)"]);
 
-  // Missing table: unavailable error; other errors stay plain.
+  // Missing table: unavailable error; RLS refusal reads as the permission message (#3); other errors stay plain.
   for (const code of ["PGRST205", "42P01"]) {
     results.push({ data: null, error: { code, message: "missing" } });
     await assert.rejects(ci.listChecklistItems(), (e) => e instanceof ci.ChecklistUnavailableError);
   }
   results.push({ data: null, error: { code: "42501", message: "permission denied" } });
-  await assert.rejects(ci.listChecklistItems(), (e) => !(e instanceof ci.ChecklistUnavailableError) && e.message === "permission denied");
+  await assert.rejects(ci.listChecklistItems(), (e) => !(e instanceof ci.ChecklistUnavailableError) && e.message === "권한이 없거나 팀이 바뀌었습니다. 새로고침해 주세요.");
+  results.push({ data: null, error: { code: "57014", message: "canceling statement" } });
+  await assert.rejects(ci.listChecklistItems(), (e) => e.message === "canceling statement");
 
   // Add sends only project, trimmed text, date and order; author columns come from the server.
   results.push({ data: item("new"), error: null });

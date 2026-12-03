@@ -45,6 +45,7 @@ function load(file, deps = {}) {
 const PERMISSION = "권한이 없거나 팀이 바뀌었습니다. 새로고침해 주세요.";
 const dbErrors = load("db-errors.ts");
 const q = load("queries.ts", { "@/lib/db-errors": dbErrors });
+const ci = load("checklist-items.ts", { "@/lib/db-errors": dbErrors });
 const reset = () => { calls.length = 0; results.length = 0; };
 const rejectsWith = (promise, message) => assert.rejects(promise, (error) => error.message === message);
 
@@ -68,7 +69,48 @@ const rejectsWith = (promise, message) => assert.rejects(promise, (error) => err
     await run(); // one row touched: fine
   }
 
-  console.log("PASS: write guards (0-row update/delete -> permission message).");
+  // #3: Postgres 42501 (RLS refused) and PostgREST PGRST116 (.single() got 0 rows) read as a permission problem.
+  const denied = { data: null, error: { code: "42501", message: "new row violates row-level security policy" } };
+  const noRow = { data: null, error: { code: "PGRST116", message: "JSON object requested, multiple (or no) rows returned" } };
+  reset(); results.push(denied);
+  await rejectsWith(q.updateProject("p1", { name: "x" }), PERMISSION);
+  reset(); results.push(noRow);
+  await rejectsWith(q.renameNode("n1", "x"), PERMISSION);
+  reset(); results.push(denied);
+  await rejectsWith(q.deleteProject("p1"), PERMISSION);
+  reset(); results.push(denied);
+  await rejectsWith(q.updateSchedule("s1", { title: "x" }, "u1"), PERMISSION);
+  reset(); results.push({ data: null, error: { code: "23503", message: "other failure" } });
+  await rejectsWith(q.updateProject("p1", { name: "x" }), "other failure");
+
+  // Schedule 0-row conditional update: row unchanged (still u1) = refused, not a teammate conflict.
+  reset(); results.push({ data: null, error: null }, { data: { updated_at: "u1" }, error: null });
+  await rejectsWith(q.updateSchedule("s1", { title: "x" }, "u1"), PERMISSION);
+  reset(); results.push({ data: null, error: null }, { data: { updated_at: "u2" }, error: null });
+  await assert.rejects(q.updateSchedule("s1", { title: "x" }, "u1"), (e) => e.name === "ScheduleConflictError");
+  reset(); results.push({ data: null, error: null }, { data: null, error: null });
+  await assert.rejects(q.updateSchedule("s1", { title: "x" }, "u1"), (e) => e.name === "ScheduleConflictError", "deleted row stays a conflict");
+
+  // Month memo: 0 rows but the stored updated_at is still our base = refused.
+  reset(); results.push({ data: null, error: null }, { data: { content: "a", updated_at: "b1" }, error: null });
+  await rejectsWith(q.saveMemoChecked("p1", "2026-12", "new", "b1"), PERMISSION);
+  reset(); results.push({ data: null, error: null }, { data: { content: "theirs", updated_at: "b2" }, error: null });
+  await assert.rejects(q.saveMemoChecked("p1", "2026-12", "new", "b1"), (e) => e.name === "MemoConflictError");
+  reset(); results.push(denied);
+  await rejectsWith(q.saveMemoChecked("p1", "2026-12", "new", null), PERMISSION);
+
+  // Checklist: same mapping and the same refused-vs-conflict split.
+  const item = { id: "c1", project_id: "p1", content: "x", done: false, due_date: null, sort_order: 0, created_by: null, creator_name: null, created_at: "t0", updated_at: "u1", deleted_at: null };
+  reset(); results.push(denied);
+  await rejectsWith(ci.addChecklistItem({ project_id: "p1", content: "x" }), PERMISSION);
+  reset(); results.push({ data: null, error: null }, { data: { updated_at: "u1" }, error: null });
+  await rejectsWith(ci.updateChecklistItem(item, { done: true }), PERMISSION);
+  reset(); results.push({ data: null, error: null }, { data: { updated_at: "u2" }, error: null });
+  await assert.rejects(ci.updateChecklistItem(item, { done: true }), (e) => e.name === "ChecklistConflictError");
+  reset(); results.push({ data: null, error: { code: "PGRST205", message: "missing" } });
+  await assert.rejects(ci.listChecklistItems(), (e) => e.name === "ChecklistUnavailableError");
+
+  console.log("PASS: write guards (0-row update/delete, 42501/PGRST116 -> permission message, refused vs conflict).");
 })().catch((error) => {
   console.error(error);
   process.exit(1);
