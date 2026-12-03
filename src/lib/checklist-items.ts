@@ -150,6 +150,14 @@ export function setChecklistItemDeleted(item: ChecklistItem, deleted: boolean): 
   return conditionalUpdate(item, { deleted_at: deleted ? new Date().toISOString() : null });
 }
 
+/** Teammates' to-dos arrive without a page reload: on focus and every 30s. */
+export const CHECKLIST_REFRESH_MS = 30000;
+
+/** Background reload only on a visible page with no item save in flight (it could undo that change). */
+export function shouldRefreshChecklist(state: { visible: boolean; busy: number }): boolean {
+  return state.visible && state.busy === 0;
+}
+
 /** Text style of an item: a checked item is struck through and light gray. */
 export function doneTextClass(done: boolean): string {
   return done ? "line-through text-slate-400" : "";

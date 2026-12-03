@@ -60,6 +60,12 @@ const item = (id, extra = {}) => ({
   assert.equal(ci.doneTextClass(true), "line-through text-slate-400");
   assert.equal(ci.doneTextClass(false), "");
 
+  // #9 background reload (focus / every 30s): only on a visible page with no item save in flight.
+  assert.equal(ci.CHECKLIST_REFRESH_MS, 30000);
+  assert.equal(ci.shouldRefreshChecklist({ visible: true, busy: 0 }), true);
+  assert.equal(ci.shouldRefreshChecklist({ visible: true, busy: 1 }), false, "a save in flight is never overwritten");
+  assert.equal(ci.shouldRefreshChecklist({ visible: false, busy: 0 }), false);
+
   // Summary: done/total and the nearest open date (done and undated ones do not count for the date).
   const mixed = [
     item("a", { done: true, due_date: "2026-11-03" }),

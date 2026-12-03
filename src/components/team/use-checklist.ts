@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import {
+  CHECKLIST_REFRESH_MS,
   ChecklistConflictError,
   ChecklistUnavailableError,
   addChecklistItem,
@@ -11,6 +12,7 @@ import {
   listProjectChecklistItems,
   nextSortOrder,
   setChecklistItemDeleted,
+  shouldRefreshChecklist,
   updateChecklistItem,
   type ChecklistItem,
   type ChecklistPatch,
@@ -44,16 +46,33 @@ export function useChecklist({ projectId, onBeforeChange }: UseChecklistOptions 
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(new Set());
 
-  const load = useCallback(() => {
+  // background: a failed focus/timer reload keeps the list on screen instead of showing an error.
+  const load = useCallback((background = false) => {
     return (projectId ? listProjectChecklistItems(projectId) : listChecklistItems())
       .then((rows) => { setItems(rows); setUnavailable(false); setLoadError(null); })
       .catch((err: unknown) => {
+        if (background) return;
         if (err instanceof ChecklistUnavailableError) setUnavailable(true);
         else setLoadError(message(err));
         setItems((prev) => prev ?? []);
       });
   }, [projectId]);
   useEffect(() => { void load(); }, [load]);
+
+  // Teammates' changes arrive on focus and every 30s, but never while one of our saves is in flight.
+  const busyCount = useRef(0);
+  useEffect(() => { busyCount.current = busyIds.size; }, [busyIds]);
+  useEffect(() => {
+    const refresh = () => {
+      if (shouldRefreshChecklist({ visible: document.visibilityState === "visible", busy: busyCount.current })) void load(true);
+    };
+    const timer = window.setInterval(refresh, CHECKLIST_REFRESH_MS);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [load]);
 
   const before = (id: string) => onBeforeChange?.(id);
   const replace = (row: ChecklistItem) => setItems((prev) => (prev ?? []).map((item) => (item.id === row.id ? row : item)));
