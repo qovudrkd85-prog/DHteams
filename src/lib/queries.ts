@@ -1,3 +1,4 @@
+import { requireRows } from "@/lib/db-errors";
 import { createClient } from "@/lib/supabase/client";
 import type {
   FileLog,
@@ -63,11 +64,13 @@ export async function updateProject(
 
 export async function deleteProject(id: string): Promise<void> {
   const supabase = createClient();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("projects")
     .update({ deleted_at: new Date().toISOString() })
-    .eq("id", id);
+    .eq("id", id)
+    .select("id");
   if (error) throw new Error(error.message);
+  requireRows(data);
 }
 
 // ------------------------------------------------------------------- nodes
@@ -125,11 +128,13 @@ export async function moveNode(id: string, parentId: string | null): Promise<Tre
 export async function deleteNode(id: string, descendantIds: string[] = []): Promise<void> {
   const supabase = createClient();
   const targets = Array.from(new Set([id, ...descendantIds]));
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("nodes")
     .update({ deleted_at: new Date().toISOString() })
-    .in("id", targets);
+    .in("id", targets)
+    .select("id");
   if (error) throw new Error(error.message);
+  requireRows(data);
 }
 
 // --------------------------------------------------------------- file logs
@@ -173,11 +178,13 @@ export async function updateLog(id: string, patch: Partial<LogInput>): Promise<F
 
 export async function deleteLog(id: string): Promise<void> {
   const supabase = createClient();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("file_logs")
     .update({ deleted_at: new Date().toISOString() })
-    .eq("id", id);
+    .eq("id", id)
+    .select("id");
   if (error) throw new Error(error.message);
+  requireRows(data);
 }
 
 // ----------------------------------------------------------------- members
@@ -327,11 +334,13 @@ export async function updateSchedule(
 
 export async function deleteSchedule(id: string): Promise<void> {
   const supabase = createClient();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("schedules")
     .update({ deleted_at: new Date().toISOString() })
-    .eq("id", id);
+    .eq("id", id)
+    .select("id");
   if (error) throw new Error(error.message);
+  requireRows(data);
 }
 
 /** Undo a soft delete; returns the live row. */
@@ -513,15 +522,17 @@ export async function listProjectTrash(projectId: string): Promise<TrashItem[]> 
 
 export async function restoreItem(kind: TrashKind, id: string): Promise<void> {
   const supabase = createClient();
-  const { error } = await supabase.from(TABLE[kind]).update({ deleted_at: null }).eq("id", id);
+  const { data, error } = await supabase.from(TABLE[kind]).update({ deleted_at: null }).eq("id", id).select("id");
   if (error) throw new Error(error.message);
+  requireRows(data);
 }
 
 /** 되돌릴 수 없는 완전 삭제 */
 export async function purgeItem(kind: TrashKind, id: string): Promise<void> {
   const supabase = createClient();
-  const { error } = await supabase.from(TABLE[kind]).delete().eq("id", id);
+  const { data, error } = await supabase.from(TABLE[kind]).delete().eq("id", id).select("id");
   if (error) throw new Error(error.message);
+  requireRows(data);
 }
 
 /** 30일 지난 휴지통 항목 자동 정리 (휴지통 열 때 호출) */
