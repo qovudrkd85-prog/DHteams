@@ -58,4 +58,11 @@ assert.equal(r.roleChangeBlock(list, "m1", "viewer"), null);
 const twoOwners = list.map((e) => (e.member_id === "m1" ? { ...e, role: "owner" } : e));
 assert.equal(r.roleChangeBlock(twoOwners, "m2", "viewer"), null);
 
+// Screen write switch (#1): viewers read only; legacy/no-team accounts stay writable.
+assert.equal(r.canEditTeam({ can_write: false }), false, "viewer gets read-only buttons");
+assert.equal(r.canEditTeam({ can_write: true }), true);
+assert.equal(r.canEditTeam(null), true, "no team row: keep old behavior (writable)");
+assert.equal(r.canEditTeam(undefined), true);
+assert.equal(r.canEditTeam({}), true, "legacy team without can_write stays writable");
+
 console.log("PASS: member roles (labels, write access, legacy flags, member list order/me/unknown roles, last-owner guard).");

@@ -21,6 +21,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { canEditTeam } from "@/lib/account/member-roles";
 import * as api from "@/lib/queries";
 import {
   capCell,
@@ -113,7 +114,10 @@ export function ScheduleCalendar({
   const [showDone, setShowDone] = useState(false);
   const [view, setView] = useScheduleView();
   // Quick-add rows default to my name as assignee (same source as the team workspace).
-  const myName = useAccount().account?.member.name ?? null;
+  const account = useAccount().account;
+  const myName = account?.member.name ?? null;
+  // Viewer (can_write=false): no new schedule dialog, save/delete disabled.
+  const canEdit = canEditTeam(account?.team);
   const [weekStartKey, setWeekStartKey] = useState(() => weekStart(toKey(new Date())));
 
   // Request number: a late response from an older load is dropped.
@@ -457,6 +461,7 @@ export function ScheduleCalendar({
   const memoMonth = isWeek ? weekStartKey.slice(0, 7) : monthKey;
 
   const openCreate = (dueDate: string) =>
+    canEdit &&
     setEdit({
       mode: "create",
       due_date: dueDate,
@@ -872,6 +877,7 @@ export function ScheduleCalendar({
                 <Button
                   type="button"
                   variant="ghost"
+                  disabled={!canEdit}
                   onClick={() => remove(edit.target)}
                   className="text-destructive"
                 >
@@ -880,7 +886,7 @@ export function ScheduleCalendar({
               ) : (
                 <span />
               )}
-              <Button type="submit" disabled={!edit?.title.trim()}>
+              <Button type="submit" disabled={!canEdit || !edit?.title.trim()}>
                 저장
               </Button>
             </DialogFooter>

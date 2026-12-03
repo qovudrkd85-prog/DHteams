@@ -4,6 +4,7 @@ import { Pin } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { useAccount } from "@/components/account/provider";
 import { MonthMemoItems } from "@/components/month-memo-items";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -13,6 +14,7 @@ import {
   saveMemoChecked,
   type MemoSnapshot,
 } from "@/lib/queries";
+import { canEditTeam } from "@/lib/account/member-roles";
 import { listMemoItems, MemoItemsUnavailableError, type MemoItem } from "@/lib/memo-items";
 import { memoLineCount, shouldRefreshMemo, type MemoStatus } from "@/lib/schedule-view";
 
@@ -132,6 +134,7 @@ function MonthMemoEditor({ projectId, month }: MonthMemoProps) {
   const [latest, setLatest] = useState<MemoSnapshot | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  const canEdit = canEditTeam(useAccount().account?.team);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pending = useRef<string | null>(null);
@@ -369,7 +372,7 @@ function MonthMemoEditor({ projectId, month }: MonthMemoProps) {
       <Textarea
         ref={textarea}
         aria-label={`${month} 주요사항`}
-        disabled={!loaded}
+        disabled={!loaded || !canEdit}
         maxLength={4000}
         value={content}
         onChange={(e) => handleChange(e.target.value)}

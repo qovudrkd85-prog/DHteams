@@ -4,7 +4,9 @@ import { Pin, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { toast } from "sonner";
 
+import { useAccount } from "@/components/account/provider";
 import { Input } from "@/components/ui/input";
+import { canEditTeam } from "@/lib/account/member-roles";
 import {
   addMemoItem,
   foldItems,
@@ -47,6 +49,8 @@ export function MonthMemoItems({ projectId, month, initialItems }: MonthMemoItem
   const [items, setItems] = useState<MemoItem[]>(initialItems);
   const [expanded, setExpanded] = useState(false);
   const [draft, setDraft] = useState("");
+  // Viewer (can_write=false): items are read-only.
+  const canEdit = canEditTeam(useAccount().account?.team);
   const [editing, setEditingState] = useState<EditState | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
   const editingRef = useRef<EditState | null>(null);
@@ -237,6 +241,7 @@ export function MonthMemoItems({ projectId, month, initialItems }: MonthMemoItem
                 <button
                   type="button"
                   title={item.content}
+                  disabled={!canEdit}
                   onClick={() => startEdit(item)}
                   className="min-w-0 flex-1 text-left text-sm text-amber-950"
                 >
@@ -246,6 +251,7 @@ export function MonthMemoItems({ projectId, month, initialItems }: MonthMemoItem
                 <button
                   type="button"
                   aria-label={`${item.content} 지우기`}
+                  disabled={!canEdit}
                   onClick={() => void remove(item)}
                   className="shrink-0 rounded p-1 text-amber-700 opacity-0 hover:text-red-700 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100"
                 >
@@ -267,6 +273,7 @@ export function MonthMemoItems({ projectId, month, initialItems }: MonthMemoItem
       ) : null}
       <Input
         aria-label={`${month} 주요사항 추가`}
+        disabled={!canEdit}
         maxLength={MEMO_ITEM_MAX}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}

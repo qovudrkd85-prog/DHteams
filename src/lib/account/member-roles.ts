@@ -14,6 +14,11 @@ export function canWriteRole(role: unknown): boolean {
   return role === "owner" || role === "member";
 }
 
+/** Screen write switch: only an explicit can_write=false (viewer) is read-only; no team or legacy stays writable. */
+export function canEditTeam(team: { can_write?: boolean } | null | undefined): boolean {
+  return team?.can_write !== false;
+}
+
 export interface TeamRoleFlags {
   role: MemberRole;
   can_write: boolean;

@@ -12,6 +12,8 @@ export type QuickAddKind = "todo" | "memo";
 interface ProjectQuickAddProps {
   projectId: string;
   onAdded: (kind: QuickAddKind) => void;
+  /** Viewer (read-only team role): nothing can be typed or saved. */
+  disabled?: boolean;
 }
 
 const KINDS: readonly { kind: QuickAddKind; label: string }[] = [
@@ -25,14 +27,14 @@ function thisMonth(): string {
 }
 
 /** One line in the side panel: write a to-do or this month's key note and press Enter. */
-export function ProjectQuickAdd({ projectId, onAdded }: ProjectQuickAddProps) {
+export function ProjectQuickAdd({ projectId, onAdded, disabled = false }: ProjectQuickAddProps) {
   const [kind, setKind] = useState<QuickAddKind>("todo");
   const [text, setText] = useState("");
   const [saving, setSaving] = useState(false);
 
   async function save() {
     const content = text.trim();
-    if (saving || !content) return;
+    if (saving || disabled || !content) return;
     setSaving(true);
     try {
       if (kind === "todo") {
@@ -76,7 +78,7 @@ export function ProjectQuickAdd({ projectId, onAdded }: ProjectQuickAddProps) {
         placeholder="적고 Enter"
         maxLength={CHECKLIST_ITEM_MAX}
         value={text}
-        disabled={saving}
+        disabled={saving || disabled}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void save(); }

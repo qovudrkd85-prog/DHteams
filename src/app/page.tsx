@@ -6,6 +6,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ArrowUpRight, FolderOpen, Search, Sprout } from "lucide-react";
 
+import { useAccount } from "@/components/account/provider";
 import { AppHeader } from "@/components/app-header";
 import { DepartmentCalendar } from "@/components/department-calendar";
 import { HubTabs, useHubView } from "@/components/team/hub-tabs";
@@ -31,6 +32,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { createProject, listProjects } from "@/lib/queries";
+import { canEditTeam } from "@/lib/account/member-roles";
 import { sameProjects } from "@/lib/project-list";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
 import type { Project } from "@/lib/types";
@@ -62,8 +64,8 @@ export default function HomePage() {
   const [focusProject, setFocusProject] = useState<string | null>(null);
   // Project the checklist tab was asked to expand (from a checklist chip on the team calendar).
   const [checklistFocus, setChecklistFocus] = useState<{ project: string; seq: number } | null>(null);
-  // Edit hook for member roles; the role feature later sets this from the member's team role.
-  const canEdit = true;
+  // Viewers (can_write=false) get read-only buttons; legacy accounts stay writable.
+  const canEdit = canEditTeam(useAccount().account?.team);
   const focus = useFocusTarget(focusProject, projects, loading);
   const [healing, setHealing] = useState(false);
   // Set when healing just ended, so the card takes focus back.
@@ -185,7 +187,7 @@ export default function HomePage() {
             <Dialog open={open} onOpenChange={setOpen}>
               <DialogTrigger
                 render={
-                  <Button className="bg-teal-700 text-white hover:bg-teal-800">
+                  <Button className="bg-teal-700 text-white hover:bg-teal-800" disabled={!canEdit}>
                     + 새 과업
                   </Button>
                 }
@@ -362,6 +364,7 @@ export default function HomePage() {
                 <Button
                   variant="ghost"
                   className="w-full text-teal-700"
+                  disabled={!canEdit}
                   onClick={() => setOpen(true)}
                 >
                   + 새 과업 만들기

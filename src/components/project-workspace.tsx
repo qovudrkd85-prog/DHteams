@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 
 import { CalendarDays } from "lucide-react";
 
+import { useAccount } from "@/components/account/provider";
 import { AppHeader } from "@/components/app-header";
 import { LogTable } from "@/components/log-table";
 import { NodeTree } from "@/components/node-tree";
@@ -35,6 +36,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Textarea } from "@/components/ui/textarea";
+import { canEditTeam } from "@/lib/account/member-roles";
 import * as api from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import type { LogInput } from "@/lib/queries";
@@ -92,6 +94,7 @@ export function ProjectWorkspace({
   const [scheduleRevision, setScheduleRevision] = useState(0);
   // Bumped by the side-panel quick add; remounts only the to-do box or the key-notes box.
   const [quickAdds, setQuickAdds] = useState({ todo: 0, memo: 0 });
+  const canEdit = canEditTeam(useAccount().account?.team);
   const router = useRouter();
 
   const tree = useMemo(() => buildTree(nodes), [nodes]);
@@ -335,6 +338,7 @@ export function ProjectWorkspace({
           </button>
           <ProjectQuickAdd
             projectId={projectId}
+            disabled={!canEdit}
             onAdded={(kind) => {
               setQuickAdds((prev) => ({ ...prev, [kind]: prev[kind] + 1 }));
               setSelectedId(SCHEDULE_ID);

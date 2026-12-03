@@ -3,6 +3,9 @@
 import { useState } from "react";
 import { ListChecks } from "lucide-react";
 
+import { useAccount } from "@/components/account/provider";
+import { canEditTeam } from "@/lib/account/member-roles";
+
 import { arrangeItems, checklistSummary, openOrder } from "@/lib/checklist-items";
 import { ChecklistProject } from "@/components/team/checklist-project";
 import { useChecklist } from "@/components/team/use-checklist";
@@ -15,6 +18,7 @@ interface ProjectChecklistProps {
 export function ProjectChecklist({ projectId }: ProjectChecklistProps) {
   // Order frozen before the first change, so a checked row never jumps.
   const [order, setOrder] = useState<string[] | null>(null);
+  const canEdit = canEditTeam(useAccount().account?.team);
   const { items, unavailable, loadError, busyIds, load, add, patch, remove } = useChecklist({
     projectId,
     onBeforeChange: () => keepOrder(),
@@ -49,7 +53,7 @@ export function ProjectChecklist({ projectId }: ProjectChecklistProps) {
         <ChecklistProject
           projectId={projectId}
           items={shown}
-          canEdit
+          canEdit={canEdit}
           busyIds={busyIds}
           onAdd={(content) => add(projectId, content)}
           onPatch={(item, change) => void patch(item, change)}
