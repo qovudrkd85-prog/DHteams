@@ -124,6 +124,16 @@ export function ScheduleCalendar({
   const version = useRef(0);
   // Writes in flight; background refresh waits so it cannot undo an optimistic change.
   const mutating = useRef(0);
+  // A write bumps the request number at start and end so a poll answered meanwhile is dropped
+  // (same as department-calendar.tsx).
+  const beginWrite = () => {
+    mutating.current++;
+    version.current++;
+  };
+  const endWrite = () => {
+    mutating.current--;
+    version.current++;
+  };
   const editing = useRef(false);
   useEffect(() => {
     editing.current = edit !== null;
@@ -259,7 +269,7 @@ export function ScheduleCalendar({
     title: string,
     block?: { kind: ScheduleKind; sort_order: number },
   ): Promise<Schedule | null> {
-    mutating.current++;
+    beginWrite();
     try {
       const base = { title, due_date: day, assignee: myName, note: null, color: "yellow" as const };
       const withBlock = blocksReady && block ? { ...base, ...block } : null;
@@ -277,14 +287,14 @@ export function ScheduleCalendar({
       toast.error(errorMessage(error, "추가하지 못했습니다."));
       return null;
     } finally {
-      mutating.current--;
+      endWrite();
     }
   }
 
   // Week board inline rename with the D6 edit lock. Resolves true when the edit can close.
   // A kind change to a non-to-do also clears done (blocks have no checkbox).
   async function rename(item: Schedule, title: string, kind?: ScheduleKind): Promise<boolean> {
-    mutating.current++;
+    beginWrite();
     try {
       const withKind =
         blocksReady && kind ? { title, kind, ...(kind === "todo" ? {} : { done: false }) } : null;
@@ -305,13 +315,13 @@ export function ScheduleCalendar({
       toast.error(errorMessage(error, "저장하지 못했습니다."));
       return false;
     } finally {
-      mutating.current--;
+      endWrite();
     }
   }
 
   // Week board delete: soft delete with an undo toast.
   async function removeWithUndo(item: Schedule) {
-    mutating.current++;
+    beginWrite();
     try {
       await api.deleteSchedule(item.id);
       setSchedules((prev) => prev.filter((s) => s.id !== item.id));
@@ -333,7 +343,7 @@ export function ScheduleCalendar({
     } catch (error) {
       toast.error(errorMessage(error, "삭제하지 못했습니다."));
     } finally {
-      mutating.current--;
+      endWrite();
     }
   }
 
@@ -351,7 +361,7 @@ export function ScheduleCalendar({
     event.preventDefault();
     if (!edit || !edit.title.trim()) return;
 
-    mutating.current++;
+    beginWrite();
     try {
       if (edit.mode === "create") {
         const created = await api.createSchedule(projectId, {
@@ -385,13 +395,13 @@ export function ScheduleCalendar({
         toast.error(errorMessage(error, "저장하지 못했습니다."));
       }
     } finally {
-      mutating.current--;
+      endWrite();
     }
   }
 
   async function toggleDone(schedule: Schedule) {
     const next = !schedule.done;
-    mutating.current++;
+    beginWrite();
     setSchedules((prev) =>
       prev.map((s) => (s.id === schedule.id ? { ...s, done: next } : s)),
     );
@@ -405,12 +415,12 @@ export function ScheduleCalendar({
       );
       toast.error(errorMessage(error, "저장하지 못했습니다."));
     } finally {
-      mutating.current--;
+      endWrite();
     }
   }
 
   async function remove(schedule: Schedule) {
-    mutating.current++;
+    beginWrite();
     try {
       await api.deleteSchedule(schedule.id);
       setSchedules((prev) => prev.filter((s) => s.id !== schedule.id));
@@ -418,7 +428,7 @@ export function ScheduleCalendar({
     } catch (error) {
       toast.error(errorMessage(error, "삭제하지 못했습니다."));
     } finally {
-      mutating.current--;
+      endWrite();
     }
   }
 
