@@ -512,6 +512,21 @@ function client(baseURL) {
     const big = await browser.request("/api/db/rest/v1/projects", { method: "POST", body: { name: "x".repeat(1024 * 1024 + 10) } });
     assert.equal(big.status, 413);
     assert.equal(upstream.state.calls.length, beforeBig, "oversized body is refused before any upstream call");
+    // Chunked body (no content-length) is counted while streaming and still refused.
+    const beforeChunked = upstream.state.calls.filter((call) => call.path === "/rest/v1/projects").length;
+    // Own connection (agent: false): the server stops reading at 1MB, so the sender may see 413 or a reset; both mean refused.
+    const chunkedStatus = await new Promise((resolve) => {
+      const outgoing = require("node:http").request(`${app.baseURL}/api/db/rest/v1/projects`, {
+        method: "POST", agent: false, timeout: 10000,
+        headers: { Origin: app.baseURL, "Content-Type": "application/json", "Transfer-Encoding": "chunked", Cookie: [...browser.cookies].map(([name, value]) => `${name}=${value}`).join("; ") },
+      }, (response) => { response.resume(); resolve(response.statusCode); });
+      outgoing.on("error", (error) => resolve(error.code ?? String(error)));
+      outgoing.on("timeout", () => outgoing.destroy(new Error("timeout")));
+      for (let i = 0; i < 3; i += 1) outgoing.write(Buffer.alloc(512 * 1024, 32));
+      outgoing.end();
+    });
+    assert.ok([413, "ECONNRESET", "UND_ERR_SOCKET", "EPIPE"].includes(chunkedStatus), `chunked oversized body refused (got ${chunkedStatus})`);
+    assert.equal(upstream.state.calls.filter((call) => call.path === "/rest/v1/projects").length, beforeChunked, "chunked oversized body never reaches the table");
     const beforeJunk = upstream.state.calls.length;
     assert.equal((await browser.request("/api/db/rest/v1/projects?select=*", { headers: { "x-teams-team": "not-a-uuid" } })).status, 400);
     assert.equal(upstream.state.calls.length, beforeJunk, "malformed team header is refused before any upstream call");

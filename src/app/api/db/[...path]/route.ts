@@ -19,6 +19,25 @@ function staleScreen(): NextResponse {
   return response;
 }
 
+// Counts bytes while reading so a chunked body (no content-length) cannot fill memory. null = too large.
+async function readCappedBody(request: NextRequest): Promise<string | null> {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_BODY_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 async function handle(request: NextRequest, path: string[]) {
   const denied = requireSameOrigin(request);
   if (denied) return denied;
@@ -55,8 +74,8 @@ async function handle(request: NextRequest, path: string[]) {
       if (value) headers.set(name, value);
     });
     if (screenTeam) headers.set(TEAM_HEADER, screenTeam.toLowerCase());
-    const raw = ["GET", "HEAD"].includes(request.method) ? "" : await request.text();
-    if (Buffer.byteLength(raw) > MAX_BODY_BYTES) return auth.applyCookies(jsonError(TOO_LARGE, 413));
+    const raw = ["GET", "HEAD"].includes(request.method) ? "" : await readCappedBody(request);
+    if (raw === null) return auth.applyCookies(jsonError(TOO_LARGE, 413));
     const upstream = await fetch(`${auth.config.url}/rest/v1/${path[2]}${request.nextUrl.search}`, {
       method: request.method, headers, body: raw || undefined, cache: "no-store", redirect: "error",
     });
