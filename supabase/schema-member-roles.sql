@@ -286,6 +286,8 @@ grant execute on function public.join_team(text) to authenticated;
 
 -- 9) 팀장 없는 팀 보정(재실행 안전): 팀장이 한 명도 없는 팀만, 팀장 승계와 같은 순서
 --    (쓰기 권한자 먼저 → 먼저 들어온 순 → member_id)로 한 명을 팀장으로 올립니다. 팀장이 있는 팀은 건드리지 않습니다.
+--    실행 중 팀 나가기·권한 변경이 끼어들지 않게 잠깐 쓰기를 막습니다(읽기는 그대로).
+lock table public.team_memberships in share row exclusive mode;
 update public.team_memberships as membership
 set role = 'owner'
 from (
