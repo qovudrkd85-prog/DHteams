@@ -665,9 +665,12 @@ const deferred = () => {
     assert.equal(await page.getByText("금 글 블록").count(), 0, "A text row is not shown in the month view.");
     const friMonthCell = page.locator(`[data-day="${fri}"]`);
     if (await friMonthCell.count()) {
+      // On a Friday this cell is today's, which already holds the 3-per-cell fixtures: open it first.
+      const friMore = friMonthCell.getByRole("button", { name: /건 더 보기$/ });
+      if (await friMore.count()) await friMore.click();
       await friMonthCell.getByRole("button", { name: "금 할 일 무종류", exact: true }).waitFor();
       await friMonthCell.getByRole("button", { name: "금 할 일 순서", exact: true }).waitFor();
-      assert.equal(await friMonthCell.getByRole("checkbox").count(), 2, "Only the to-dos sit in the month cell.");
+      if (fri !== today) assert.equal(await friMonthCell.getByRole("checkbox").count(), 2, "Only the to-dos sit in the month cell.");
     }
     await viewToggle.getByRole("button", { name: "주", exact: true }).click();
     const friCell = board.locator(`[data-week-day="${fri}"]`);
