@@ -23,7 +23,9 @@ export function createClient(): SupabaseClient {
           const response = await fetch(input, { ...init, headers, credentials: "same-origin", cache: "no-store" });
           if (response.status === 401) window.dispatchEvent(new Event("teams:session-expired"));
           // 403 = refused by team rules, usually because another device switched teams: reload the session.
-          if (response.status === 403 && Date.now() - lastTeamCheck > 3000) {
+          // 409 + x-teams-team-check = the proxy saw the same mismatch before asking the database.
+          const teamMismatch = response.status === 403 || (response.status === 409 && response.headers.get("x-teams-team-check") === "1");
+          if (teamMismatch && Date.now() - lastTeamCheck > 3000) {
             lastTeamCheck = Date.now();
             window.dispatchEvent(new Event("teams:team-check"));
           }

@@ -494,11 +494,24 @@ function client(baseURL) {
     assert.notEqual(proxyCall.headers.authorization, `Bearer ${proxyCall.headers.apikey}`);
     assert.equal(proxyCall.headers.apikey, "sb_publishable_local_integration_only");
     // The screen's team id is forwarded (database refuses stale screens); other headers and junk values are not.
-    const screenTeam = randomUUID();
+    const screenTeam = alice.member.team_id;
+    assert.ok(screenTeam, "alice has an active team by now");
     await browser.request("/api/db/rest/v1/projects?select=*", { headers: { "x-teams-team": screenTeam, "x-other": "drop-me" } });
     const teamHeaderCall = upstream.state.calls.findLast((call) => call.path === "/rest/v1/projects");
     assert.equal(teamHeaderCall.headers["x-teams-team"], screenTeam);
     assert.equal(teamHeaderCall.headers["x-other"], undefined);
+    // #4: a screen still showing another team gets 409 + team-check hint, and the table is never asked.
+    const projectCallsBeforeStale = upstream.state.calls.filter((call) => call.path === "/rest/v1/projects").length;
+    const stale = await browser.request("/api/db/rest/v1/projects?select=*", { headers: { "x-teams-team": randomUUID() } });
+    assert.equal(stale.status, 409);
+    assert.equal(stale.response.headers.get("x-teams-team-check"), "1");
+    assert.match(stale.data.error ?? stale.data.message ?? "", /다른 기기에서 팀을 바꿨습니다/);
+    assert.equal(upstream.state.calls.filter((call) => call.path === "/rest/v1/projects").length, projectCallsBeforeStale, "stale screen never reaches the table");
+    // #10: bodies over 1MB are refused before any upstream call (header or actual size).
+    const beforeBig = upstream.state.calls.length;
+    const big = await browser.request("/api/db/rest/v1/projects", { method: "POST", body: { name: "x".repeat(1024 * 1024 + 10) } });
+    assert.equal(big.status, 413);
+    assert.equal(upstream.state.calls.length, beforeBig, "oversized body is refused before any upstream call");
     const beforeJunk = upstream.state.calls.length;
     assert.equal((await browser.request("/api/db/rest/v1/projects?select=*", { headers: { "x-teams-team": "not-a-uuid" } })).status, 400);
     assert.equal(upstream.state.calls.length, beforeJunk, "malformed team header is refused before any upstream call");
