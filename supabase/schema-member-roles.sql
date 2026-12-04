@@ -284,5 +284,20 @@ $$;
 revoke all on function public.join_team(text) from public, anon, authenticated;
 grant execute on function public.join_team(text) to authenticated;
 
+-- 9) 팀장 없는 팀 보정(재실행 안전): 팀장이 한 명도 없는 팀만, 팀장 승계와 같은 순서
+--    (쓰기 권한자 먼저 → 먼저 들어온 순 → member_id)로 한 명을 팀장으로 올립니다. 팀장이 있는 팀은 건드리지 않습니다.
+update public.team_memberships as membership
+set role = 'owner'
+from (
+  select distinct on (candidate.team_id) candidate.team_id, candidate.member_id
+  from public.team_memberships as candidate
+  where not exists (
+    select 1 from public.team_memberships as owner_row
+    where owner_row.team_id = candidate.team_id and owner_row.role = 'owner'
+  )
+  order by candidate.team_id, (candidate.role = 'member') desc, candidate.joined_at, candidate.member_id
+) as pick
+where membership.team_id = pick.team_id and membership.member_id = pick.member_id;
+
 notify pgrst, 'reload schema';
 commit;
